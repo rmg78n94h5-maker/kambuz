@@ -211,7 +211,7 @@
         if(forecast)meta.push(r.days<3?"Менее 3 завершённых дней: прогноз по расходу недоступен; только заданный минимум.":"Расход без списаний; предполагается неизменное потребление. Заказ = максимум нормы на период и минимального остатка минус фактический остаток.");
         info.textContent=meta.join("\n");info.style.whiteSpace="pre-line";
         const headers=forecast?["Продукт","Ед.","Остаток","В сутки","Дней хватит","Заказать"]:["Наименование","Ед.","Приход","Расход","Списано","Коррект.","Остаток","Расход ₽","Без цены"];
-        const rows=forecast?r.forecast.filter(x=>x.need>0).map(x=>[x.name,x.unit,format(x.qty),format(x.rate),format(x.cover),format(x.need)]):r.rows.map(x=>[x.name,x.unit,format(x.received),format(x.used),format(x.written),format(x.adjustments),format(x.qty),format(x.cost),x.unpriced]);
+        const rows=forecast?r.forecast.map(x=>[x.name,x.unit,format(x.qty),format(x.rate),format(x.cover),format(x.need)]):r.rows.map(x=>[x.name,x.unit,format(x.received),format(x.used),format(x.written),format(x.adjustments),format(x.qty),format(x.cost),x.unpriced]);
         result.replaceChildren();
         const table=doc.createElement("table");table.style.cssText="width:100%;border-collapse:collapse;font-size:12px";const head=doc.createElement("tr");for(const h of headers){const th=doc.createElement("th");th.textContent=h;th.style.cssText="padding:6px;border-bottom:1px solid #999;text-align:left";head.append(th)}table.append(head);
         for(const row of rows){const tr=doc.createElement("tr");for(const x of row){const td=doc.createElement("td");td.textContent=x??"";td.style.cssText="padding:6px;border-bottom:1px solid #aaa4";tr.append(td)}table.append(tr)}

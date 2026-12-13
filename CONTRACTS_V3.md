@@ -9,3 +9,7 @@ Tests: JS storage and cloud routing unit tests; SQL migration tested in a rolled
 Remaining: read-only archive / closing report, price import UX and multiple currencies, budget editing and crew changes, provisioning and supply forecasts, realtime testing. Do not mix or reset old data. Before relying on the app at sea, perform a real device test with a disposable contract, sync and reopen offline.
 
 Run: node contract-addon.test.cjs.
+
+## Beta 3
+
+Added new-contract closure with server-side immutable archive and closure timestamp. Write triggers serialize against closure and reject subsequent inventory, operation, price and audit writes; archived rows remain readable by owner. Archive reports and active/legacy contract reports use paginated server data with explicitly labeled cached fallback; PDF and CSV exports are available. Provision suggestions use consumption (not writeoffs) over up to 30 completed days, require at least three days for rate forecasts, respect minimum stock, and default to 14 days. The previous legacy warehouse is reportable but remains editable for compatibility. Closing requires the current new contract, online access and an empty local queue; other devices must have synced. No currency conversion, native XLSX, or mobile device end-to-end testing yet.

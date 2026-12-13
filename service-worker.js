@@ -1,17 +1,17 @@
-const VERSION = '3.0.0-beta.2';
+const VERSION = '3.0.0-beta.3';
 const CACHE = `kambuz-shell-${VERSION}`;
 const SCOPE = self.registration.scope;
 const url = path => new URL(path, SCOPE).href;
 
 const CORE = [
-  './','./index.html','./contract-addon.js?v=3.0.0-beta.2','./styles.css?v=1.2.6','./maritime-theme.css?v=0.7.1','./impa-catalog.css?v=0.5.0','./app.js?v=3.0.0-beta.2','./config.js?v=1.2.4',
-  './auth-addon.js?v=3.0.0-beta.2','./merge-tombstone-addon.js?v=3.0.0-beta.2','./local-ops-sanitizer.js?v=3.0.0-beta.2',
-  './classification-addon.js?v=3.0.0-beta.2','./sync-resilience-addon.js?v=3.0.0-beta.2','./impa-data.js?v=0.5.3','./impa-bulk-data.js?v=1.0.0','./impa-bulk-addon.js?v=0.6.3','./impa-catalog-addon.js?v=3.0.0-beta.2',
-  './offline-receipt-addon.js?v=3.0.0-beta.2','./inventory-addon.js?v=3.0.0-beta.2',
-  './duplicate-cleanup-addon.js?v=3.0.0-beta.2','./bulk-writeoff-addon.js?v=3.0.0-beta.2',
-  './imo-report-addon.js?v=3.0.0-beta.2','./item-card-addon.js?v=3.0.0-beta.2',
-  './food-cost-addon.js?v=3.0.0-beta.2','./sync-queue-ui-addon.js?v=3.0.0-beta.2',
-  './version-addon.js?v=3.0.0-beta.2','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png'
+  './','./index.html','./contract-addon.js?v=3.0.0-beta.3','./styles.css?v=1.2.6','./maritime-theme.css?v=0.7.1','./impa-catalog.css?v=0.5.0','./app.js?v=3.0.0-beta.3','./config.js?v=1.2.4',
+  './auth-addon.js?v=3.0.0-beta.3','./merge-tombstone-addon.js?v=3.0.0-beta.3','./local-ops-sanitizer.js?v=3.0.0-beta.3',
+  './classification-addon.js?v=3.0.0-beta.3','./sync-resilience-addon.js?v=3.0.0-beta.3','./impa-data.js?v=0.5.3','./impa-bulk-data.js?v=1.0.0','./impa-bulk-addon.js?v=0.6.3','./impa-catalog-addon.js?v=3.0.0-beta.3',
+  './offline-receipt-addon.js?v=3.0.0-beta.3','./inventory-addon.js?v=3.0.0-beta.3',
+  './duplicate-cleanup-addon.js?v=3.0.0-beta.3','./bulk-writeoff-addon.js?v=3.0.0-beta.3',
+  './imo-report-addon.js?v=3.0.0-beta.3','./item-card-addon.js?v=3.0.0-beta.3',
+  './food-cost-addon.js?v=3.0.0-beta.3','./sync-queue-ui-addon.js?v=3.0.0-beta.3',
+  './version-addon.js?v=3.0.0-beta.3','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png'
 ].map(url);
 
 const PDF_ASSETS = [

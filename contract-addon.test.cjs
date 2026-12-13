@@ -1,5 +1,5 @@
 const assert=require("node:assert/strict");
-const {makeWorkspace,makeDataClient,budgetSummary}=require("./contract-addon.js");
+const {makeWorkspace,makeDataClient,budgetSummary,contractReport}=require("./contract-addon.js");
 const map=new Map(),storage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,String(v)),removeItem:k=>map.delete(k)};
 const owner="10000000-0000-0000-0000-000000000001",other="20000000-0000-0000-0000-000000000002",a="30000000-0000-0000-0000-000000000003",b="40000000-0000-0000-0000-000000000004";
 const factory=()=>makeWorkspace(storage,{SUPABASE_URL:"cloud",SUPABASE_ANON_KEY:"key"});
@@ -22,3 +22,7 @@ console.log("Contract storage and cloud routing tests passed");
 
 const budget=budgetSummary({crew_count:20,daily_budget_rub:1000,start_date:"2027-01-05"},[{item_id:"r",type:"consumption",created_at:"2027-01-05T12:00:00",cost_total_rub:350},{item_id:"r",type:"consumption",created_at:"2027-01-06T12:00:00",cost_total_rub:null},{item_id:"h",type:"consumption",created_at:"2027-01-06T12:00:00",cost_total_rub:500}], [{id:"r",category:"Продукты"},{id:"h",category:"Химия"}],new Date("2027-01-06T12:00:00"));
 assert.equal(budget.days,2);assert.equal(budget.limit,40000);assert.equal(budget.known,350);assert.equal(budget.unpriced,1);assert.equal(budget.remaining,39650);console.log("Budget test passed");
+
+const report=contractReport({start_date:"2027-01-01"},[{id:"r",name:"Рис",category:"Продукты",unit:"кг",qty:4,min_qty:0},{id:"x",name:"Мыло",category:"Химия",unit:"шт.",qty:0}],[{item_id:"r",type:"consumption",quantity:10,cost_total_rub:100,created_at:"2027-01-02T12:00:00"},{item_id:"r",type:"writeoff",quantity:1,cost_total_rub:null,created_at:"2027-01-02T12:00:00"}],14,new Date("2027-01-11T12:00:00"));
+assert.equal(report.days,10);assert.equal(report.forecast.length,1);assert.equal(report.forecast[0].need,10);assert.equal(report.foodCost,100);assert.equal(report.foodUnpriced,1);assert.equal(report.rows.find(x=>x.id==="r").written,1);
+const arc=factory();arc.cache([{id:a,name:"Archived",status:"archived"}]);assert.throws(()=>arc.select(a));console.log("Report, forecast and archive routing tests passed");
