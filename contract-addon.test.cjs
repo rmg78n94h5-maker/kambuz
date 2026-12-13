@@ -1,5 +1,5 @@
 const assert=require("node:assert/strict");
-const {makeWorkspace,makeDataClient}=require("./contract-addon.js");
+const {makeWorkspace,makeDataClient,budgetSummary}=require("./contract-addon.js");
 const map=new Map(),storage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,String(v)),removeItem:k=>map.delete(k)};
 const owner="10000000-0000-0000-0000-000000000001",other="20000000-0000-0000-0000-000000000002",a="30000000-0000-0000-0000-000000000003",b="40000000-0000-0000-0000-000000000004";
 const factory=()=>makeWorkspace(storage,{SUPABASE_URL:"cloud",SUPABASE_ANON_KEY:"key"});
@@ -19,3 +19,6 @@ scoped.from("items").upsert({id:"i",qty:0},{onConflict:"id"});assert.deepEqual(c
 scoped.rpc("kambuz_apply_operation",{p_item_id:"i"});assert.deepEqual(calls.at(-1),["rpc","kambuz_contract_apply_operation",{p_item_id:"i",p_contract_id:a}]);
 assert.throws(()=>scoped.from("items").insert({id:"i",contract_id:b}));assert.throws(()=>scoped.rpc("kambuz_merge_items",{p_contract_id:b}));assert.throws(()=>scoped.from("crew_members"));
 console.log("Contract storage and cloud routing tests passed");
+
+const budget=budgetSummary({crew_count:20,daily_budget_rub:1000,start_date:"2027-01-05"},[{item_id:"r",type:"consumption",created_at:"2027-01-05T12:00:00",cost_total_rub:350},{item_id:"r",type:"consumption",created_at:"2027-01-06T12:00:00",cost_total_rub:null},{item_id:"h",type:"consumption",created_at:"2027-01-06T12:00:00",cost_total_rub:500}], [{id:"r",category:"Продукты"},{id:"h",category:"Химия"}],new Date("2027-01-06T12:00:00"));
+assert.equal(budget.days,2);assert.equal(budget.limit,40000);assert.equal(budget.known,350);assert.equal(budget.unpriced,1);assert.equal(budget.remaining,39650);console.log("Budget test passed");

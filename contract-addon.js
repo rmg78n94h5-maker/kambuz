@@ -35,6 +35,24 @@
       }
     };
   }
+  function budgetSummary(contract,ops,items,day=new Date()){
+    const n=Number(contract.crew_count),daily=contract.daily_budget_rub==null?null:Number(contract.daily_budget_rub);
+    const dateKey=d=>{const x=new Date(d);return Number.isFinite(x.getTime())?[x.getFullYear(),String(x.getMonth()+1).padStart(2,"0"),String(x.getDate()).padStart(2,"0")].join("-"):""};
+    const today=dateKey(day),start=[today.slice(0,7)+"-01",contract.start_date||""].sort().at(-1);
+    const days=start<=today?Math.round((Date.parse(today)-Date.parse(start))/86400000)+1:0;
+    const byId=new Map(items.map(i=>[i.id,i]));
+    const relevant=ops.filter(o=>["consumption","writeoff"].includes(o.type)&&dateKey(o.created_at)>=start&&dateKey(o.created_at)<=today);
+    let known=0,unpriced=0,unknown=0;
+    for(const o of relevant){
+      const item=byId.get(o.item_id);
+      if(!item){unknown++;continue}
+      if(item.category!=="Продукты")continue;
+      if(o.cost_total_rub==null||o.cost_total_rub===""||!Number.isFinite(Number(o.cost_total_rub))){unpriced++;continue}
+      known+=Number(o.cost_total_rub);
+    }
+    const limit=Number.isFinite(n)&&n>0&&daily!=null&&Number.isFinite(daily)&&daily>=0?Math.round(n*daily*days*100)/100:null;
+    return {start,today,days,known:Math.round(known*100)/100,unpriced,unknown,limit,remaining:limit==null?null:Math.round((limit-known)*100)/100};
+  }
   function makeWorkspace(raw,originalConfig){
     const read=(k,f)=>{try{return JSON.parse(raw.getItem(k)||"null")??f}catch{return f}};
     const owner=raw.getItem(OWNER)||"";
@@ -61,7 +79,7 @@
     }
     return {owner,active,list,select,cache,add,accountReady,storage,config,scopeKey,isContract:active.id!==LEGACY,wrapClient:c=>makeDataClient(c,active.id)};
   }
-  if(typeof module!=="undefined"&&module.exports)module.exports={makeWorkspace,makeDataClient};
+  if(typeof module!=="undefined"&&module.exports)module.exports={makeWorkspace,makeDataClient,budgetSummary};
   if(!root||!root.document||!root.localStorage)return;
   const raw=root.localStorage,originalConfig=root.KAMBUZ_CONFIG||{};
   const api=makeWorkspace(raw,originalConfig);
@@ -101,7 +119,7 @@
     const doc=root.document;
     if(doc.getElementById("contract-manager"))return;
     const wrap=doc.createElement("div");wrap.id="contract-manager";wrap.className="modal-backdrop";
-    wrap.innerHTML='<div class="modal" role="dialog" aria-modal="true" aria-labelledby="contract-title"><div class="modal-head"><h3 id="contract-title">Суда и контракты</h3><button class="close" type="button" aria-label="Закрыть">✕</button></div><div class="modal-scroll"><p>У каждого контракта свои остатки, операции, цены и заявки. Предыдущий склад сохранён.</p><div id="contract-list"></div><p id="contract-status" role="status"></p><hr><h3>Новый контракт</h3><form id="contract-form" class="form"><div class="field"><label>Название судна</label><input name="name" maxlength="100" required></div><div class="field"><label>IMO (необязательно)</label><input name="imo" inputmode="numeric" pattern="[0-9]{7}"></div><div class="field"><label>Дата начала</label><input name="start" type="date" required></div><div class="field"><label>Экипаж, человек</label><input name="crew" type="number" min="1" max="1000" required></div><div class="field"><label>Суточный бюджет на человека, ₽ (необязательно)</label><input name="budget" type="number" min="0" step="0.01"></div><label class="check-row"><input type="checkbox" name="copy" checked>Перенести справочник товаров из текущего контракта</label><p>Остатки, цены, операции и очереди не переносятся. Бюджет пока сохраняется как настройка.</p><p id="contract-error" role="alert"></p><button class="primary full" type="submit">Создать контракт</button></form></div></div>';
+    wrap.innerHTML='<div class="modal" role="dialog" aria-modal="true" aria-labelledby="contract-title"><div class="modal-head"><h3 id="contract-title">Суда и контракты</h3><button class="close" type="button" aria-label="Закрыть">✕</button></div><div class="modal-scroll"><p>У каждого контракта свои остатки, операции, цены и заявки. Предыдущий склад сохранён.</p><div id="contract-list"></div><p id="contract-status" role="status"></p><div id="contract-budget"></div><hr><h3>Новый контракт</h3><form id="contract-form" class="form"><div class="field"><label>Название судна</label><input name="name" maxlength="100" required></div><div class="field"><label>IMO (необязательно)</label><input name="imo" inputmode="numeric" pattern="[0-9]{7}"></div><div class="field"><label>Дата начала</label><input name="start" type="date" required></div><div class="field"><label>Экипаж, человек</label><input name="crew" type="number" min="1" max="1000" required></div><div class="field"><label>Суточный бюджет на человека, ₽ (необязательно)</label><input name="budget" type="number" min="0" step="0.01"></div><label class="check-row"><input type="checkbox" name="copy" checked>Перенести справочник товаров из текущего контракта</label><p>Остатки, цены, операции и очереди не переносятся. Расход на питание рассчитывается по учтённым операциям.</p><p id="contract-error" role="alert"></p><button class="primary full" type="submit">Создать контракт</button></form></div></div>';
     doc.body.appendChild(wrap);
     const close=()=>wrap.remove();
     wrap.querySelector(".close").onclick=close;wrap.onclick=e=>{if(e.target===wrap)close()};
@@ -119,7 +137,19 @@
         list.appendChild(card);
       }
     }
-    draw();status.textContent="Проверяю список контрактов…";
+    function drawBudget(){
+      const el=wrap.querySelector("#contract-budget");
+      if(!api.isContract||api.active.daily_budget_rub==null)return;
+      const parse=k=>{try{return JSON.parse(api.storage.getItem(k)||"[]")}catch{return []}};
+      const b=budgetSummary(api.active,parse("kambuz_ops"),parse("kambuz_items"));
+      const fmt=n=>Number(n).toLocaleString("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2})+" ₽";
+      const head=doc.createElement("h3");head.textContent="Бюджет питания · текущий месяц";el.appendChild(head);
+      const lines=[b.start+" — "+b.today,"Лимит за "+b.days+" дн.: "+fmt(b.limit||0),"Расход с известной ценой: "+fmt(b.known),(b.remaining>=0?"Остаток по учтённым ценам: ":"Превышение по учтённым ценам: ")+fmt(Math.abs(b.remaining||0))];
+      if(b.unpriced||b.unknown)lines.push("Внимание: "+b.unpriced+" операций без цены, "+b.unknown+" без найденной карточки; расход может быть выше.");
+      lines.push("По сохранённым на устройстве данным. Синхронизируй склад для обновления. Сегодня считается полным днём; численность постоянная.");
+      for(const line of lines){const p=doc.createElement("p");p.textContent=line;el.appendChild(p)}
+    }
+    draw();drawBudget();status.textContent="Проверяю список контрактов…";
     refresh().then(()=>{draw();status.textContent="Список обновлён"}).catch(()=>{status.textContent="Показаны сохранённые на устройстве контракты."});
     form.elements.start.value=new Date().toISOString().slice(0,10);
     button.disabled=!root.navigator.onLine||!api.owner;
