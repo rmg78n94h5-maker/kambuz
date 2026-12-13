@@ -7,13 +7,13 @@
 
   function readQueue() {
     try {
-      const q = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]');
+      const q = JSON.parse(window.KAMBUZ_CONTRACTS.storage.getItem(QUEUE_KEY) || '[]');
       return Array.isArray(q) ? q : [];
     } catch { return []; }
   }
 
   function writeQueue(q) {
-    localStorage.setItem(QUEUE_KEY, JSON.stringify(q));
+    window.KAMBUZ_CONTRACTS.storage.setItem(QUEUE_KEY, JSON.stringify(q));
   }
 
   function normalizeTransientQueue() {

@@ -1,17 +1,17 @@
-const VERSION = '2.5.4-impa-images-0.6.3';
+const VERSION = '3.0.0-preview.1';
 const CACHE = `kambuz-shell-${VERSION}`;
 const SCOPE = self.registration.scope;
 const url = path => new URL(path, SCOPE).href;
 
 const CORE = [
-  './','./index.html','./styles.css?v=1.2.6','./maritime-theme.css?v=0.7.1','./impa-catalog.css?v=0.5.0','./app.js?v=1.5.1','./config.js?v=1.2.4',
-  './auth-addon.js?v=2.1.2','./merge-tombstone-addon.js?v=2.0.2','./local-ops-sanitizer.js?v=1.9.1',
-  './classification-addon.js?v=1.8.0','./sync-resilience-addon.js?v=1.2.2','./impa-data.js?v=0.5.3','./impa-bulk-data.js?v=1.0.0','./impa-bulk-addon.js?v=0.6.3','./impa-catalog-addon.js?v=0.6.3',
-  './offline-receipt-addon.js?v=1.3.2','./inventory-addon.js?v=1.4.0',
-  './duplicate-cleanup-addon.js?v=1.5.0','./bulk-writeoff-addon.js?v=1.6.0',
-  './imo-report-addon.js?v=1.8.2','./item-card-addon.js?v=1.9.8',
-  './food-cost-addon.js?v=2.3.1','./sync-queue-ui-addon.js?v=1.2.4',
-  './version-addon.js?v=2.5.4','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png'
+  './','./index.html','./contract-addon.js?v=3.0.0-preview.1','./styles.css?v=1.2.6','./maritime-theme.css?v=0.7.1','./impa-catalog.css?v=0.5.0','./app.js?v=3.0.0-preview.1','./config.js?v=1.2.4',
+  './auth-addon.js?v=2.1.2','./merge-tombstone-addon.js?v=3.0.0-preview.1','./local-ops-sanitizer.js?v=3.0.0-preview.1',
+  './classification-addon.js?v=3.0.0-preview.1','./sync-resilience-addon.js?v=3.0.0-preview.1','./impa-data.js?v=0.5.3','./impa-bulk-data.js?v=1.0.0','./impa-bulk-addon.js?v=0.6.3','./impa-catalog-addon.js?v=3.0.0-preview.1',
+  './offline-receipt-addon.js?v=3.0.0-preview.1','./inventory-addon.js?v=3.0.0-preview.1',
+  './duplicate-cleanup-addon.js?v=3.0.0-preview.1','./bulk-writeoff-addon.js?v=3.0.0-preview.1',
+  './imo-report-addon.js?v=3.0.0-preview.1','./item-card-addon.js?v=3.0.0-preview.1',
+  './food-cost-addon.js?v=3.0.0-preview.1','./sync-queue-ui-addon.js?v=3.0.0-preview.1',
+  './version-addon.js?v=3.0.0-preview.1','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png'
 ].map(url);
 
 const PDF_ASSETS = [

@@ -1,13 +1,13 @@
 (() => {
   'use strict';
   const VERSION='2.3.1';
-  const cfg=window.KAMBUZ_CONFIG||{}; let sb=null;
+  const cfg=window.KAMBUZ_CONTRACTS.config||{}; let sb=null;
   const money=n=>Number(n||0).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₽';
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const dateKey=v=>{const d=new Date(v);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
   const dateLabel=k=>{const [y,m,d]=k.split('-');return `${d}.${m}.${y}`};
-  const read=(key,fallback=[])=>{try{return JSON.parse(localStorage.getItem(key)||'null')??fallback}catch{return fallback}};
-  const write=(key,v)=>localStorage.setItem(key,JSON.stringify(v));
+  const read=(key,fallback=[])=>{try{return JSON.parse(window.KAMBUZ_CONTRACTS.storage.getItem(key)||'null')??fallback}catch{return fallback}};
+  const write=(key,v)=>window.KAMBUZ_CONTRACTS.storage.setItem(key,JSON.stringify(v));
   const uid=()=>crypto.randomUUID?.()||`${Date.now()}-${Math.random().toString(16).slice(2)}`;
   const pendingDeleteIds=()=>new Set(read('kambuz_pending_ops',[]).filter(x=>x?.kind==='operation_delete').map(x=>x.operation_id));
   const itemLabel=i=>[i?.brand,i?.name].filter(Boolean).join(' ').replace(/\s+/g,' ').trim()||'Товар';
@@ -256,7 +256,7 @@
   async function loadOps(){
     const deleted=pendingDeleteIds();
     const local=read('kambuz_ops',[]).filter(o=>['consumption','writeoff'].includes(o?.type)&&!deleted.has(o.id));
-    if(!navigator.onLine)return local.sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
+    if(!cfg.SUPABASE_URL||!navigator.onLine)return local.sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
     try{
       const c=await client();
       const {data,error}=await c.from('operations').select('id,item_id,item_name,type,quantity,unit,created_at,unit_price_rub,cost_total_rub,user_name,previous_qty,new_qty').in('type',['consumption','writeoff']).order('created_at',{ascending:false}).limit(5000);
@@ -276,7 +276,7 @@
   function requestDelete(opId){const api=window.KAMBUZ_OPERATIONS;if(!api?.deleteOperation){alert('Удаление операций пока недоступно. Обнови Камбуз.');return}api.deleteOperation(opId)}
   function timestampForDay(day){const [y,m,d]=day.split('-').map(Number);const now=new Date();const x=new Date(y,m-1,d,now.getHours(),now.getMinutes(),now.getSeconds(),0);return x.toISOString()}
   async function syncNewOperation(op){
-    if(!navigator.onLine)return false;
+    if(!cfg.SUPABASE_URL||!navigator.onLine)return false;
     try{const c=await client();const {data,error}=await c.rpc('kambuz_apply_operation',{p_operation_id:op.id,p_item_id:op.item_id,p_type:op.type,p_quantity:Number(op.quantity),p_target_qty:null,p_item_name:op.item_name,p_reason:null,p_comment:op.comment||null,p_user_name:op.user_name,p_unit:op.unit,p_created_at:op.created_at});if(error)throw error;const q=read('kambuz_pending_ops',[]).filter(x=>x.id!==op.id);write('kambuz_pending_ops',q);const ops=read('kambuz_ops',[]);const local=ops.find(x=>x.id===op.id);if(local){local.pending=false;if(data?.unit_price_rub!=null)local.unit_price_rub=data.unit_price_rub;if(data?.cost_total_rub!=null)local.cost_total_rub=data.cost_total_rub;write('kambuz_ops',ops)}return true}catch(e){console.warn('Dated expense sync failed',e);return false}
   }
   function openEditor(defaultDay=dateKey(new Date())){
@@ -286,7 +286,7 @@
     const validate=()=>{save.disabled=!(selected&&Number(qty.value)>0&&date.value);note.hidden=!(date.value>dateKey(new Date()))};
     const drawResults=()=>{const q=search.value.trim().toLowerCase();const list=q?items.filter(i=>`${itemLabel(i)} ${i.subcategory||''}`.toLowerCase().includes(q)).slice(0,12):[];results.innerHTML=list.map(i=>`<button type="button" data-pick="${esc(i.id)}"><span>${esc(itemLabel(i))}</span><b>${Number(i.qty||0).toLocaleString('ru-RU',{maximumFractionDigits:3})} ${esc(i.unit||'')}</b></button>`).join('');results.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>{selected=items.find(i=>i.id===b.dataset.pick)||null;search.value='';results.innerHTML='';if(selected){sel.hidden=false;sel.innerHTML=`<b>${esc(itemLabel(selected))}</b><small>Остаток: ${Number(selected.qty||0).toLocaleString('ru-RU',{maximumFractionDigits:3})} ${esc(selected.unit||'')}</small>`}validate()})};
     root.querySelector('.fc-editor-close').onclick=()=>root.remove();search.oninput=drawResults;qty.oninput=validate;date.onchange=validate;validate();
-    save.onclick=async()=>{const amount=Number(qty.value);if(!selected||!Number.isFinite(amount)||amount<=0)return;if(amount>Number(selected.qty||0)){alert(`Недостаточный остаток: ${selected.qty} ${selected.unit}`);return}save.disabled=true;const prev=Number(selected.qty||0),next=prev-amount,op={id:uid(),item_id:selected.id,item_name:itemLabel(selected),type:'consumption',quantity:amount,reason:null,comment:root.querySelector('#fc-comment').value.trim()||null,user_name:localStorage.getItem('kambuz_user')||'Пользователь',unit:selected.unit,previous_qty:prev,new_qty:next,target_qty:null,created_at:timestampForDay(date.value),pending:Boolean(cfg.SUPABASE_URL)};selected.qty=next;selected.updated_at=new Date().toISOString();write('kambuz_items',read('kambuz_items',[]).map(i=>i.id===selected.id?selected:i));const ops=read('kambuz_ops',[]);ops.unshift(op);write('kambuz_ops',ops);const queue=read('kambuz_pending_ops',[]);queue.push({...op,kind:'operation',status:'pending'});write('kambuz_pending_ops',queue);await syncNewOperation(op);root.remove();document.dispatchEvent(new CustomEvent('kambuz-dated-expense-added',{detail:{day:dateKey(op.created_at),operationId:op.id}}));setTimeout(open,100)};
+    save.onclick=async()=>{const amount=Number(qty.value);if(!selected||!Number.isFinite(amount)||amount<=0)return;if(amount>Number(selected.qty||0)){alert(`Недостаточный остаток: ${selected.qty} ${selected.unit}`);return}save.disabled=true;const prev=Number(selected.qty||0),next=prev-amount,op={id:uid(),item_id:selected.id,item_name:itemLabel(selected),type:'consumption',quantity:amount,reason:null,comment:root.querySelector('#fc-comment').value.trim()||null,user_name:window.KAMBUZ_CONTRACTS.storage.getItem('kambuz_user')||'Пользователь',unit:selected.unit,previous_qty:prev,new_qty:next,target_qty:null,created_at:timestampForDay(date.value),pending:Boolean(cfg.SUPABASE_URL)};selected.qty=next;selected.updated_at=new Date().toISOString();write('kambuz_items',read('kambuz_items',[]).map(i=>i.id===selected.id?selected:i));const ops=read('kambuz_ops',[]);ops.unshift(op);write('kambuz_ops',ops);const queue=read('kambuz_pending_ops',[]);queue.push({...op,kind:'operation',status:'pending'});write('kambuz_pending_ops',queue);await syncNewOperation(op);root.remove();document.dispatchEvent(new CustomEvent('kambuz-dated-expense-added',{detail:{day:dateKey(op.created_at),operationId:op.id}}));setTimeout(open,100)};
     setTimeout(()=>search.focus(),80)
   }
   async function open(){

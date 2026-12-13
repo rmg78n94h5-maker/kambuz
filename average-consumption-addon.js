@@ -5,7 +5,7 @@
   let lastItemId=null;
   let sb=null;
   let refreshToken=0;
-  const read=(k,f)=>{try{return JSON.parse(localStorage.getItem(k)||'null')??f}catch{return f}};
+  const read=(k,f)=>{try{return JSON.parse(window.KAMBUZ_CONTRACTS.storage.getItem(k)||'null')??f}catch{return f}};
   const fmt=n=>Number(n||0).toLocaleString('ru-RU',{maximumFractionDigits:3});
   const sod=d=>{const x=new Date(d);x.setHours(0,0,0,0);return x};
   const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
@@ -13,7 +13,7 @@
   function localConsumptions(id){return (read(OPS_KEY,[])||[]).filter(o=>o.item_id===id&&o.type==='consumption'&&validQty(o)!==null&&Number.isFinite(new Date(o.created_at).getTime()))}
   async function client(){
     if(sb)return sb;
-    const c=window.KAMBUZ_CONFIG||{};
+    const c=window.KAMBUZ_CONTRACTS.config||{};
     if(!navigator.onLine||!window.supabase||!c.SUPABASE_URL||!c.SUPABASE_ANON_KEY)return null;
     sb=window.supabase.createClient(c.SUPABASE_URL,c.SUPABASE_ANON_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
     return sb;

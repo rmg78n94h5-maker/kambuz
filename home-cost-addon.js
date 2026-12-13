@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const money=n=>Number(n||0).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₽';
-  const read=(key,fallback=[])=>{try{return JSON.parse(localStorage.getItem(key)||'null')??fallback}catch{return fallback}};
+  const read=(key,fallback=[])=>{try{return JSON.parse(window.KAMBUZ_CONTRACTS.storage.getItem(key)||'null')??fallback}catch{return fallback}};
   const dateKey=v=>{const d=v?new Date(v):new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
   function todayCost(){
     const today=dateKey();
