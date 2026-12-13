@@ -13,10 +13,10 @@
   const uid = () => crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
   const now = () => new Date().toISOString();
   const read = (key, fallback) => {
-    try { return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback; }
+    try { return JSON.parse(window.KAMBUZ_CONTRACTS.storage.getItem(key) || 'null') ?? fallback; }
     catch { return fallback; }
   };
-  const write = (key, value) => localStorage.setItem(key, JSON.stringify(value));
+  const write = (key, value) => window.KAMBUZ_CONTRACTS.storage.setItem(key, JSON.stringify(value));
   const clean = value => String(value ?? '').trim();
   const num = value => {
     const n = Number(String(value ?? '').replace(',', '.'));
@@ -46,12 +46,12 @@
     if (index >= 0) list[index] = session;
     else list.unshift(session);
     write(KEYS.inventories, list.slice(0, 40));
-    if (['in_progress', 'ready'].includes(session.status)) localStorage.setItem(KEYS.active, session.id);
-    else if (localStorage.getItem(KEYS.active) === session.id) localStorage.removeItem(KEYS.active);
+    if (['in_progress', 'ready'].includes(session.status)) window.KAMBUZ_CONTRACTS.storage.setItem(KEYS.active, session.id);
+    else if (window.KAMBUZ_CONTRACTS.storage.getItem(KEYS.active) === session.id) window.KAMBUZ_CONTRACTS.storage.removeItem(KEYS.active);
   }
 
   function activeInventory() {
-    const id = localStorage.getItem(KEYS.active);
+    const id = window.KAMBUZ_CONTRACTS.storage.getItem(KEYS.active);
     if (!id) return null;
     return inventories().find(x => x.id === id && ['in_progress', 'ready'].includes(x.status)) || null;
   }
@@ -116,7 +116,7 @@
       scope,
       scope_label: SCOPE_LABELS[scope] || SCOPE_LABELS.all,
       blind: Boolean(blind),
-      user_name: localStorage.getItem('kambuz_user') || 'Пользователь',
+      user_name: window.KAMBUZ_CONTRACTS.storage.getItem('kambuz_user') || 'Пользователь',
       started_at: now(),
       updated_at: now(),
       completed_at: null,
@@ -416,7 +416,7 @@
     }
 
     const active = activeInventory();
-    const session = active || getInventory(localStorage.getItem(KEYS.active));
+    const session = active || getInventory(window.KAMBUZ_CONTRACTS.storage.getItem(KEYS.active));
     if (!session) return renderLauncher();
 
     if (action === 'minus') return adjustInput(-1);

@@ -12,7 +12,7 @@
   const clean=v=>String(v??'').trim();
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const fmt=n=>Number(n||0).toLocaleString('ru-RU',{maximumFractionDigits:3});
-  const read=(k,f)=>{try{return JSON.parse(localStorage.getItem(k)||'null')??f}catch{return f}};
+  const read=(k,f)=>{try{return JSON.parse(window.KAMBUZ_CONTRACTS.storage.getItem(k)||'null')??f}catch{return f}};
   const dayKey=value=>{const d=value?new Date(value):new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
   const startOfDay=d=>{const x=new Date(d);x.setHours(0,0,0,0);return x};
   const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
@@ -56,7 +56,7 @@
 
   async function getCloudClient(){
     if(cloudClient)return cloudClient;
-    const cfg=window.KAMBUZ_CONFIG||{};
+    const cfg=window.KAMBUZ_CONTRACTS.config||{};
     if(!navigator.onLine||!cfg.SUPABASE_URL||!cfg.SUPABASE_ANON_KEY||!window.supabase)return null;
     cloudClient=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY);
     return cloudClient;

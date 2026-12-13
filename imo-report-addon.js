@@ -12,8 +12,8 @@
   const ITEM_FIELDS=['id','name','brand','barcode','category','subcategory','volume','package_unit','unit','min_qty','location','notes','updated_at','report_group','report_density'];
   const clean=v=>String(v??'').trim();
   const norm=v=>clean(v).toLowerCase().replace(/ё/g,'е').trim();
-  const read=(k,f)=>{try{return JSON.parse(localStorage.getItem(k)||'null')??f}catch{return f}};
-  const write=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+  const read=(k,f)=>{try{return JSON.parse(window.KAMBUZ_CONTRACTS.storage.getItem(k)||'null')??f}catch{return f}};
+  const write=(k,v)=>window.KAMBUZ_CONTRACTS.storage.setItem(k,JSON.stringify(v));
   const now=()=>new Date().toISOString();
   const fmt=(n,d=2)=>Number(n||0).toLocaleString('ru-RU',{maximumFractionDigits:d});
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

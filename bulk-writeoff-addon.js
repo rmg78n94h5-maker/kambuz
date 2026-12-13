@@ -19,10 +19,10 @@
     '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
   }[ch]));
   const read = (key, fallback) => {
-    try { return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback; }
+    try { return JSON.parse(window.KAMBUZ_CONTRACTS.storage.getItem(key) || 'null') ?? fallback; }
     catch { return fallback; }
   };
-  const write = (key, value) => localStorage.setItem(key, JSON.stringify(value));
+  const write = (key, value) => window.KAMBUZ_CONTRACTS.storage.setItem(key, JSON.stringify(value));
   const num = value => {
     if (value === '' || value == null) return 0;
     const n = Number(String(value).replace(',', '.'));
@@ -46,7 +46,7 @@
   }
 
   function clearDraft() {
-    localStorage.removeItem(KEYS.draft);
+    window.KAMBUZ_CONTRACTS.storage.removeItem(KEYS.draft);
     draft = defaultDraft();
   }
 
@@ -249,7 +249,7 @@
     const ops = read(KEYS.ops, []);
     const queue = read(KEYS.queue, []);
     const itemMap = new Map(allItems.map(item => [item.id, item]));
-    const user = localStorage.getItem('kambuz_user') || 'Пользователь';
+    const user = window.KAMBUZ_CONTRACTS.storage.getItem('kambuz_user') || 'Пользователь';
     const batchId = uid();
     const stamp = now();
 

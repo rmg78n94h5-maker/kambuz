@@ -22,10 +22,10 @@
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   }[ch]));
   const read = (key, fallback = []) => {
-    try { return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback; }
+    try { return JSON.parse(window.KAMBUZ_CONTRACTS.storage.getItem(key) || 'null') ?? fallback; }
     catch { return fallback; }
   };
-  const write = (key, value) => localStorage.setItem(key, JSON.stringify(value));
+  const write = (key, value) => window.KAMBUZ_CONTRACTS.storage.setItem(key, JSON.stringify(value));
 
   let sb = null;
   let cloudPromise = null;
@@ -360,7 +360,7 @@
 
   async function ensureCloud() {
     if (sb) return sb;
-    const cfg = window.KAMBUZ_CONFIG || {};
+    const cfg = window.KAMBUZ_CONTRACTS.config || {};
     if (!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY) throw new Error('Облако не настроено');
     if (!navigator.onLine) throw new Error('Для объединения дублей нужен интернет');
     const lib = await loadSupabaseLibrary();
@@ -424,7 +424,7 @@
       const { data, error } = await client.rpc('kambuz_merge_items', {
         p_target_id: targetId,
         p_source_id: sourceId,
-        p_user_name: localStorage.getItem('kambuz_user') || 'Пользователь'
+        p_user_name: window.KAMBUZ_CONTRACTS.storage.getItem('kambuz_user') || 'Пользователь'
       });
       if (error) throw error;
 

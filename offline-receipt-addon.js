@@ -12,10 +12,10 @@
   const uid = () => crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
   const now = () => new Date().toISOString();
   const read = (key, fallback = []) => {
-    try { return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback; }
+    try { return JSON.parse(window.KAMBUZ_CONTRACTS.storage.getItem(key) || 'null') ?? fallback; }
     catch { return fallback; }
   };
-  const write = (key, value) => localStorage.setItem(key, JSON.stringify(value));
+  const write = (key, value) => window.KAMBUZ_CONTRACTS.storage.setItem(key, JSON.stringify(value));
   const clean = value => String(value ?? '').trim();
   const norm = value => clean(value)
     .toLowerCase()
@@ -288,7 +288,7 @@
     const items = read(STORAGE.items, []);
     const ops = read(STORAGE.ops, []);
     const queue = read(STORAGE.queue, []);
-    const user = localStorage.getItem('kambuz_user') || 'Пользователь';
+    const user = window.KAMBUZ_CONTRACTS.storage.getItem('kambuz_user') || 'Пользователь';
     const stamp = now();
     let created = 0;
     let updated = 0;
@@ -363,7 +363,7 @@
     const history = read(STORAGE.imports, []);
     history.unshift({ fingerprint: analysis.fingerprint, title: receipt.title, imported_at: importedAt, lines: positive.length });
     write(STORAGE.imports, history.slice(0, 50));
-    localStorage.setItem('kambuz_last_receipt_import', JSON.stringify({
+    window.KAMBUZ_CONTRACTS.storage.setItem('kambuz_last_receipt_import', JSON.stringify({
       title: receipt.title,
       fingerprint: analysis.fingerprint,
       imported_at: importedAt,
