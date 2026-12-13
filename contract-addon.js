@@ -16,6 +16,7 @@
     }
     const scopedRows=rows=>Array.isArray(rows)?rows.map(scopedRow):scopedRow(rows);
     return {
+      auth:client.auth,
       from(table){
         if(!Object.hasOwn(TABLES,table))throw Error("Неизвестная таблица контракта");
         const t=client.from(TABLES[table]);
