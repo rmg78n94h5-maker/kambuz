@@ -5,11 +5,11 @@
   const BACKUP_KEY = 'kambuz_invalid_ops_backup';
 
   function read(key, fallback) {
-    try { return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback; }
+    try { return JSON.parse(window.KAMBUZ_CONTRACTS.storage.getItem(key) || 'null') ?? fallback; }
     catch { return fallback; }
   }
   function write(key, value) {
-    localStorage.setItem(key, JSON.stringify(value));
+    window.KAMBUZ_CONTRACTS.storage.setItem(key, JSON.stringify(value));
   }
   function validDate(value) {
     if (!value) return false;

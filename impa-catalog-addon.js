@@ -7,8 +7,8 @@
   const $=(s,r=document)=>r.querySelector(s);
   const $$=(s,r=document)=>[...r.querySelectorAll(s)];
   const esc=s=>String(s??"").replace(/[&<>'"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","'":"&#39;",'"':"&quot;"}[c]));
-  const read=(k,f)=>{try{return JSON.parse(localStorage.getItem(k)||"null")??f}catch{return f}};
-  const write=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+  const read=(k,f)=>{try{return JSON.parse(window.KAMBUZ_CONTRACTS.storage.getItem(k)||"null")??f}catch{return f}};
+  const write=(k,v)=>window.KAMBUZ_CONTRACTS.storage.setItem(k,JSON.stringify(v));
   const norm=s=>String(s||"").toLowerCase().replace(/ё/g,"е").replace(/×/g,"x").replace(/[^a-zа-я0-9]+/gi," ").trim();
   const today=()=>new Date().toISOString().slice(0,10);
   const fileDate=()=>today();
@@ -239,8 +239,8 @@
   function exportSheet(){
     const d=draft();if(!d.length)return;
     const back=document.createElement("div");back.className="impa-sheetback";
-    const user=localStorage.getItem("kambuz_user")||"";
-    const vessel=localStorage.getItem(KEY_VESSEL)||"";
+    const user=window.KAMBUZ_CONTRACTS.storage.getItem("kambuz_user")||"";
+    const vessel=window.KAMBUZ_CONTRACTS.storage.getItem(KEY_VESSEL)||(window.KAMBUZ_CONTRACTS.isPreview?window.KAMBUZ_CONTRACTS.active.name:"");
     back.innerHTML=`<div class="impa-sheet">
       <div class="impa-sheet-handle"></div>
       <h3>Формирование файла</h3><p>${d.length} позиций · таблица для снабжения</p>
@@ -267,7 +267,7 @@
         date:$("#impa-date",back).value||today(),
         requested:$("#impa-requested",back).value.trim()
       };
-      localStorage.setItem(KEY_VESSEL,meta.vessel);
+      window.KAMBUZ_CONTRACTS.storage.setItem(KEY_VESSEL,meta.vessel);
       b.disabled=true;
       const old=b.innerHTML;b.innerHTML="<span>…</span>Готовлю";
       try{

@@ -1,4 +1,5 @@
 (() => {
+  if(window.KAMBUZ_CONTRACTS.isPreview)return;
   'use strict';
 
   const VERSION = '1.2.2';
@@ -25,7 +26,7 @@
 
   const queueCount = () => {
     try {
-      const q = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]');
+      const q = JSON.parse(window.KAMBUZ_CONTRACTS.storage.getItem(QUEUE_KEY) || '[]');
       return Array.isArray(q) ? q.length : 0;
     } catch { return 0; }
   };
@@ -47,7 +48,7 @@
       if (!transient) return;
       el.classList.remove('bad');
       el.classList.add(queue ? 'wait' : 'offline');
-      el.textContent = `${queue ? `🟡 Ожидает (${queue})` : '🟠 Сервер недоступен'} · ${localStorage.getItem('kambuz_user') || 'Пользователь'}`;
+      el.textContent = `${queue ? `🟡 Ожидает (${queue})` : '🟠 Сервер недоступен'} · ${window.KAMBUZ_CONTRACTS.storage.getItem('kambuz_user') || 'Пользователь'}`;
       el.title = queue ? 'Изменения сохранены на устройстве и ждут связи с сервером' : 'Локальные данные доступны. Связь с сервером временно недоступна.';
     });
 
@@ -83,7 +84,7 @@
     const current = Date.now();
     if (!force && current - lastProbeAt < PROBE_INTERVAL) return;
     if (!navigator.onLine) return;
-    const cfg = window.KAMBUZ_CONFIG || {};
+    const cfg = window.KAMBUZ_CONTRACTS.config || {};
     if (!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY) return;
 
     probing = true;

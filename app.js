@@ -1,19 +1,19 @@
 (() => {
-  const APP_VERSION = "2.5.1";
+  const APP_VERSION = "3.0.0-preview.1";
   const CATEGORIES = ["Химия","Хозтовары","Посуда","Инвентарь","Продукты"];
   const UNITS = ["шт.","бут.","упак.","рулон","пачка","кг","г","л","мл","компл."];
   const WRITE_OFF_REASONS = ["Брак","Повреждение","Протечка","Разбилось","Просрочено","Потеряно","Выброшено","Ошибка поставки","Другое"];
-  const cfg = window.KAMBUZ_CONFIG || {};
+  const cfg = window.KAMBUZ_CONTRACTS.config || {};
   const hasCloudConfig = Boolean(cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY);
   let cloudEnabled = false;
   let sb = null;
   let cloudInitPromise = null;
   const state = {
     tab:"home", items:[], ops:[], query:"", category:"Все",
-    stockFilters:loadStockFilters(), stockSort:localStorage.getItem("kambuz_stock_sort")||"name-asc",
-    user:localStorage.getItem("kambuz_user") || "Никита",
+    stockFilters:loadStockFilters(), stockSort:window.KAMBUZ_CONTRACTS.storage.getItem("kambuz_stock_sort")||"name-asc",
+    user:window.KAMBUZ_CONTRACTS.storage.getItem("kambuz_user") || "Никита",
     sync:hasCloudConfig?(navigator.onLine?"🟡 Подключение…":"🟠 Офлайн") : "Локальный режим",
-    basket:{type:"consumption",lines:[]}, syncing:false, subscribed:false, syncError:null, lastSync:localStorage.getItem("kambuz_last_sync")||null
+    basket:{type:"consumption",lines:[]}, syncing:false, subscribed:false, syncError:null, lastSync:window.KAMBUZ_CONTRACTS.storage.getItem("kambuz_last_sync")||null
   };
   const STORAGE = {items:"kambuz_items",ops:"kambuz_ops",queue:"kambuz_pending_ops"};
   const ITEM_FIELDS = ["id","name","brand","barcode","category","subcategory","volume","package_unit","unit","qty","min_qty","location","notes","updated_at"];
@@ -27,8 +27,8 @@
   const seed = [];
 
   function defaultStockFilters(){return {groups:[],subgroups:[],stockMode:"all",qtyFrom:"",qtyTo:""}}
-  function loadStockFilters(){try{return {...defaultStockFilters(),...JSON.parse(localStorage.getItem("kambuz_stock_filters")||"{}")}}catch{return defaultStockFilters()}}
-  function saveStockFilters(){localStorage.setItem("kambuz_stock_filters",JSON.stringify(state.stockFilters));localStorage.setItem("kambuz_stock_sort",state.stockSort)}
+  function loadStockFilters(){try{return {...defaultStockFilters(),...JSON.parse(window.KAMBUZ_CONTRACTS.storage.getItem("kambuz_stock_filters")||"{}")}}catch{return defaultStockFilters()}}
+  function saveStockFilters(){window.KAMBUZ_CONTRACTS.storage.setItem("kambuz_stock_filters",JSON.stringify(state.stockFilters));window.KAMBUZ_CONTRACTS.storage.setItem("kambuz_stock_sort",state.stockSort)}
   const STOCK_GROUPS = [
     {id:"meat",label:"Мясо и мясной гастроном",subs:["Птица","Свинина","Говядина","Субпродукты","Колбасы и мясная гастрономия","Мясные полуфабрикаты","Замороженные полуфабрикаты"]},
     {id:"dairy",label:"Молочный гастроном",subs:["Молоко","Молочная продукция","Сыры","Яйца"]},
@@ -89,7 +89,7 @@
       if(!await ensureCloud()){updateSyncLabel();return}
       await syncPending();
       await loadCloudSilent();
-      state.lastSync=now(); localStorage.setItem("kambuz_last_sync",state.lastSync);
+      state.lastSync=now(); window.KAMBUZ_CONTRACTS.storage.setItem("kambuz_last_sync",state.lastSync);
       const remaining=getQueue();
       if(remaining.some(x=>x.status==="error")){state.sync="🔴 Ошибка синхронизации";state.syncError=remaining.filter(x=>x.status==="error").map(x=>x.error).filter(Boolean).join("; ")}
       else if(remaining.length)state.sync=`🟡 Ожидает (${remaining.length})`;
@@ -98,21 +98,21 @@
     }catch(e){console.error(e);state.syncError=e?.message||"Не удалось связаться с облаком";state.sync="🔴 Ошибка синхронизации"}
     render();
   }
-  function safeParse(key,fallback){try{return JSON.parse(localStorage.getItem(key)||"null")??fallback}catch{return fallback}}
+  function safeParse(key,fallback){try{return JSON.parse(window.KAMBUZ_CONTRACTS.storage.getItem(key)||"null")??fallback}catch{return fallback}}
   function loadLocal(){
     state.items=safeParse(STORAGE.items,seed);
     state.ops=safeParse(STORAGE.ops,[]);
     repairKnownUnits();
   }
   function saveLocal(){
-    localStorage.setItem(STORAGE.items,JSON.stringify(state.items));
-    localStorage.setItem(STORAGE.ops,JSON.stringify(state.ops));
+    window.KAMBUZ_CONTRACTS.storage.setItem(STORAGE.items,JSON.stringify(state.items));
+    window.KAMBUZ_CONTRACTS.storage.setItem(STORAGE.ops,JSON.stringify(state.ops));
   }
   function getQueue(){
     const raw=safeParse(STORAGE.queue,[]);
     return raw.map(x=>x.kind?x:{...x,kind:"operation",status:x.status||"pending"});
   }
-  function setQueue(q){localStorage.setItem(STORAGE.queue,JSON.stringify(q));updateSyncLabel()}
+  function setQueue(q){window.KAMBUZ_CONTRACTS.storage.setItem(STORAGE.queue,JSON.stringify(q));updateSyncLabel()}
   function pendingForItem(itemId){return getQueue().filter(x=>x.item_id===itemId&&x.status!=="done").length}
   function queueItemUpsert(item){
     if(!hasCloudConfig)return;
@@ -192,11 +192,11 @@
           if(localItem)queue.unshift({id:`item:${localItem.id}`,kind:"item_upsert",item_id:localItem.id,item_name:itemLabel(localItem),item:Object.fromEntries(ITEM_FIELDS.filter(k=>localItem[k]!==undefined).map(k=>[k,localItem[k]])),status:"pending",created_at:now()});
         }
       }
-      localStorage.setItem(STORAGE.queue,JSON.stringify(queue));
+      window.KAMBUZ_CONTRACTS.storage.setItem(STORAGE.queue,JSON.stringify(queue));
 
       for(const task of [...queue]){
         try{
-          task.status="sending";task.error=null;localStorage.setItem(STORAGE.queue,JSON.stringify(queue));updateSyncLabel();
+          task.status="sending";task.error=null;window.KAMBUZ_CONTRACTS.storage.setItem(STORAGE.queue,JSON.stringify(queue));updateSyncLabel();
           if(task.kind==="item_upsert"){
             const payload={...task.item};
             delete payload.qty;
@@ -220,16 +220,16 @@
             const localOp=state.ops.find(o=>o.id===task.id);if(localOp)localOp.pending=false;
           }
           queue=queue.filter(x=>x.id!==task.id);
-          localStorage.setItem(STORAGE.queue,JSON.stringify(queue));
+          window.KAMBUZ_CONTRACTS.storage.setItem(STORAGE.queue,JSON.stringify(queue));
         }catch(e){
           const live=queue.find(x=>x.id===task.id);if(live){live.status="error";live.error=e?.message||"Ошибка синхронизации"}
           errors.push(`${task.item_name||"Товар"}: ${e?.message||"ошибка"}`);
-          localStorage.setItem(STORAGE.queue,JSON.stringify(queue));
+          window.KAMBUZ_CONTRACTS.storage.setItem(STORAGE.queue,JSON.stringify(queue));
           // Ошибка одной записи не блокирует остальные.
         }
       }
       if(navigator.onLine)await loadCloudSilent();
-      state.lastSync=now();localStorage.setItem("kambuz_last_sync",state.lastSync);
+      state.lastSync=now();window.KAMBUZ_CONTRACTS.storage.setItem("kambuz_last_sync",state.lastSync);
       state.syncError=errors.length?errors.join("; "):null;
       state.sync=errors.length?"🔴 Ошибка синхронизации":"🟢 Синхронизировано";
     }finally{state.syncing=false;updateSyncLabel()}
@@ -298,7 +298,7 @@
 
   function shell(content){
     return `<div class="app-shell">
-      <header class="topbar"><div class="brand"><div class="logo">⚓</div><div><div class="brand-title-row"><h1>Камбуз</h1><span class="app-version">v${APP_VERSION}</span></div><div class="subtitle">${esc(cfg.PROJECT_NAME||"Основной камбуз")}</div></div></div><div class="top-actions"><button class="sync-indicator ${syncClass()}" data-action="sync-panel" aria-label="${esc(state.sync)}" title="${esc(state.sync)}"><span class="sync-glyph">${syncIcon()}</span><span class="sync-mini-label">${esc(syncShort())}</span></button><button class="icon-btn" data-action="profile">👤</button></div></header>
+      <header class="topbar"><div class="brand"><div class="logo">⚓</div><div><div class="brand-title-row"><h1>Камбуз</h1><span class="app-version">v${APP_VERSION}</span></div><button type="button" class="subtitle" data-contract-manager style="border:0;background:transparent;color:inherit;padding:0;text-align:left">${esc(window.KAMBUZ_CONTRACTS.active.id==="legacy"?"Суда и контракты":cfg.PROJECT_NAME)} ▾</button></div></div><div class="top-actions"><button class="sync-indicator ${syncClass()}" data-action="sync-panel" aria-label="${esc(state.sync)}" title="${esc(state.sync)}"><span class="sync-glyph">${syncIcon()}</span><span class="sync-mini-label">${esc(syncShort())}</span></button><button class="icon-btn" data-action="profile">👤</button></div></header>
       <button class="sync ${syncClass()}" data-action="sync-panel">${esc(state.sync)} · ${esc(state.user)}</button>
       ${content}
       ${state.tab==="stock"?'<button class="fab" data-action="add-item">＋</button>':''}
@@ -756,7 +756,7 @@
     i.qty=new_qty;state.ops.unshift(op);
     if(!hasCloudConfig){saveLocal();render();return {queued:false}}
     const queue=getQueue();queue.push({...op,kind:"operation",status:"pending"});
-    localStorage.setItem(STORAGE.queue,JSON.stringify(queue));
+    window.KAMBUZ_CONTRACTS.storage.setItem(STORAGE.queue,JSON.stringify(queue));
     saveLocal();render();updateSyncLabel();
     if(!navigator.onLine){toast("Сохранено без интернета — отправлю позже");return {queued:true}}
     try{await ensureCloud();await syncPending();return {queued:false}}catch(e){console.error(e);updateSyncLabel();toast("Сохранено на телефоне — синхронизирую позже");return {queued:true}}
@@ -770,7 +770,7 @@
   function profile(){
     if(window.KAMBUZ_AUTH?.openAccount){window.KAMBUZ_AUTH.openAccount();return}
     const el=modal("Пользователь",`<form class="form"><div class="field"><label>Имя в истории</label><input name="user" value="${esc(state.user)}"></div><button class="primary">Сохранить</button></form>`);
-    el.querySelector("form").onsubmit=e=>{e.preventDefault();state.user=new FormData(e.target).get("user").trim()||"Пользователь";localStorage.setItem("kambuz_user",state.user);el.remove();render();toast("Пользователь изменён")};
+    el.querySelector("form").onsubmit=e=>{e.preventDefault();state.user=new FormData(e.target).get("user").trim()||"Пользователь";window.KAMBUZ_CONTRACTS.storage.setItem("kambuz_user",state.user);el.remove();render();toast("Пользователь изменён")};
   }
 
   function importJson(){
@@ -1032,9 +1032,9 @@
     else render();
   }
   window.KAMBUZ_OPERATIONS={deleteOperation};
-  window.addEventListener("online",async()=>{state.syncError=null;state.sync="🟡 Синхронизация…";render();try{await connectCloudAndSync();toast(getQueue().length?"Связь есть, операции ещё ожидают отправки":"Связь появилась — данные синхронизированы")}catch(e){console.error(e);updateSyncLabel();toast("Данные ждут отправки — повторю при следующем подключении")}});
+  window.addEventListener("online",async()=>{if(!hasCloudConfig){updateSyncLabel();return}state.syncError=null;state.sync="🟡 Синхронизация…";render();try{await connectCloudAndSync();toast(getQueue().length?"Связь есть, операции ещё ожидают отправки":"Связь появилась — данные синхронизированы")}catch(e){console.error(e);updateSyncLabel();toast("Данные ждут отправки — повторю при следующем подключении")}});
   window.addEventListener("offline",()=>{state.syncError=null;updateSyncLabel();toast("Нет интернета — работаем офлайн")});
-  if("serviceWorker" in navigator)navigator.serviceWorker.register("service-worker.js?v=2.5.1", {scope:"./"})
+  if("serviceWorker" in navigator)navigator.serviceWorker.register("service-worker.js?v=3.0.0-preview.1", {scope:"./"})
     .then(reg=>reg.update().catch(()=>{}))
     .catch(console.error);
   load();
