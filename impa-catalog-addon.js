@@ -240,7 +240,7 @@
     const d=draft();if(!d.length)return;
     const back=document.createElement("div");back.className="impa-sheetback";
     const user=window.KAMBUZ_CONTRACTS.storage.getItem("kambuz_user")||"";
-    const vessel=window.KAMBUZ_CONTRACTS.storage.getItem(KEY_VESSEL)||(window.KAMBUZ_CONTRACTS.isPreview?window.KAMBUZ_CONTRACTS.active.name:"");
+    const vessel=window.KAMBUZ_CONTRACTS.storage.getItem(KEY_VESSEL)||(window.KAMBUZ_CONTRACTS.isContract?window.KAMBUZ_CONTRACTS.active.name:"");
     back.innerHTML=`<div class="impa-sheet">
       <div class="impa-sheet-handle"></div>
       <h3>Формирование файла</h3><p>${d.length} позиций · таблица для снабжения</p>

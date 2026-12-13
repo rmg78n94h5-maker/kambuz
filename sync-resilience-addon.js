@@ -1,5 +1,5 @@
 (() => {
-  if(window.KAMBUZ_CONTRACTS.isPreview)return;
+  if(window.KAMBUZ_CONTRACTS.isContract)return;
   'use strict';
 
   const VERSION = '1.2.2';

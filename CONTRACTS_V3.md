@@ -1,9 +1,11 @@
-# Kambuz 3.0 — contract isolation preview
+# Kambuz 3.0 beta — isolated contracts
 
-Do not deploy this branch to the production Pages URL. The Supabase project was paused; restoration is in progress and live schema reads fail. No production rows or schema changed.
+Production database: additive tables and contract RPCs installed. Legacy tables are unchanged (293 items, 1054 operations, 146 price records at baseline). No real new contract was created.
 
-This branch stages a contract picker and isolated local workspaces. Existing keys and cloud config are retained for the legacy workspace. New contracts are local-only until verified cloud migration. Copy only item metadata, create new IDs, zero stock, no prices or operations. The previous workspace is still editable; archive locking is not implemented.
+Implemented: account-bound contract picker and cloud catalogue creation; copies names, units, categories and other reference metadata with fresh IDs, zero stock and no prices. Isolated local storage for each contract and account; scoped table and RPC adapter; owner-scoped RLS; existing legacy API remains intact. Existing contract data remains editable, not a locked archive. New contract creation requires internet and a valid account; existing cached workspaces can open offline. Budget is metadata in RUB only. New workspaces refresh on opening, reconnecting, foregrounding or manual sync; no realtime subscription until verified.
 
-Before production: inspect current live tables and RPC/RLS policies; verified backup and baseline counts; add vessels, contracts and membership; scope item/operation/price/deletion/merge tables and every RPC; reconcile pending queues; test cross-contract reads and writes, offline sync, and archives. No destructive reset. Real contract data must not be entered into this preview.
+Tests: JS storage and cloud routing unit tests; SQL migration tested in a rolled-back transaction with two test contracts, stock receipts, priced expense, idempotency, deletion, cross-contract write/merge rejection, and RLS checks. No mobile-device end-to-end testing yet.
 
-Run `node contract-addon.test.cjs`.
+Remaining: read-only archive / closing report, price import UX and multiple currencies, budget calculations, provisioning and supply forecasts, realtime testing. Do not mix or reset old data. Before relying on the app at sea, perform a real device test with a disposable contract, sync and reopen offline.
+
+Run: node contract-addon.test.cjs.
