@@ -58,7 +58,7 @@
     if(cloudClient)return cloudClient;
     const cfg=window.KAMBUZ_CONTRACTS.config||{};
     if(!navigator.onLine||!cfg.SUPABASE_URL||!cfg.SUPABASE_ANON_KEY||!window.supabase)return null;
-    cloudClient=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY);
+    cloudClient=window.KAMBUZ_CONTRACTS.wrapClient(window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY));
     return cloudClient;
   }
   async function fetchCloudOps(itemId,{since=null,all=false}={}){

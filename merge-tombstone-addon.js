@@ -9,7 +9,7 @@
   async function clean(){
     if(running||!navigator.onLine||!cfg.SUPABASE_URL||!cfg.SUPABASE_ANON_KEY)return;running=true;
     try{
-      const lib=await loadSupabase(); client=client||lib.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY);
+      const lib=await loadSupabase(); client=client||window.KAMBUZ_CONTRACTS.wrapClient(lib.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY));
       const {data:{session}}=await client.auth.getSession(); if(!session)return;
       const {data,error}=await client.from('item_merges').select('source_item_id'); if(error||!data?.length)return;
       const dead=new Set(data.map(x=>String(x.source_item_id)));

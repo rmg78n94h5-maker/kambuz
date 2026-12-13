@@ -11,7 +11,7 @@
   const uid=()=>crypto.randomUUID?.()||`${Date.now()}-${Math.random().toString(16).slice(2)}`;
   const pendingDeleteIds=()=>new Set(read('kambuz_pending_ops',[]).filter(x=>x?.kind==='operation_delete').map(x=>x.operation_id));
   const itemLabel=i=>[i?.brand,i?.name].filter(Boolean).join(' ').replace(/\s+/g,' ').trim()||'Товар';
-  async function client(){if(sb)return sb;if(!window.supabase)await new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';s.onload=res;s.onerror=rej;document.head.appendChild(s)});sb=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY);return sb}
+  async function client(){if(sb)return sb;if(!window.supabase)await new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';s.onload=res;s.onerror=rej;document.head.appendChild(s)});sb=window.KAMBUZ_CONTRACTS.wrapClient(window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY));return sb}
   function styles(){
     if(document.getElementById('fc-style'))return;
     const s=document.createElement('style');

@@ -364,7 +364,7 @@
     if (!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY) throw new Error('Облако не настроено');
     if (!navigator.onLine) throw new Error('Для объединения дублей нужен интернет');
     const lib = await loadSupabaseLibrary();
-    sb = lib.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+    sb = window.KAMBUZ_CONTRACTS.wrapClient(lib.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY));
     return sb;
   }
 

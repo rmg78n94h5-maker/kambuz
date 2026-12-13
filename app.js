@@ -79,7 +79,7 @@
     if(cloudEnabled&&sb)return true;
     if(!hasCloudConfig||!navigator.onLine)return false;
     const lib=await loadSupabaseLibrary();
-    sb=lib.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY);
+    sb=window.KAMBUZ_CONTRACTS.wrapClient(lib.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY));
     cloudEnabled=true;
     return true;
   }
@@ -153,6 +153,7 @@
     render();
   }
   function subscribe(){
+    if(window.KAMBUZ_CONTRACTS.isContract)return; // scoped refresh instead of legacy realtime
     if(state.subscribed)return;state.subscribed=true;
     sb.channel("kambuz-live-v060")
       .on("postgres_changes",{event:"*",schema:"public",table:"items"},()=>{if(!getQueue().length)loadCloudSilent()})
@@ -1033,6 +1034,7 @@
   }
   window.KAMBUZ_OPERATIONS={deleteOperation};
   window.addEventListener("online",async()=>{if(!hasCloudConfig){updateSyncLabel();return}state.syncError=null;state.sync="🟡 Синхронизация…";render();try{await connectCloudAndSync();toast(getQueue().length?"Связь есть, операции ещё ожидают отправки":"Связь появилась — данные синхронизированы")}catch(e){console.error(e);updateSyncLabel();toast("Данные ждут отправки — повторю при следующем подключении")}});
+  document.addEventListener("visibilitychange",()=>{if(window.KAMBUZ_CONTRACTS.isContract&&document.visibilityState==="visible"&&navigator.onLine&&!state.syncing)connectCloudAndSync()});
   window.addEventListener("offline",()=>{state.syncError=null;updateSyncLabel();toast("Нет интернета — работаем офлайн")});
   if("serviceWorker" in navigator)navigator.serviceWorker.register("service-worker.js?v=3.0.0-preview.1", {scope:"./"})
     .then(reg=>reg.update().catch(()=>{}))
