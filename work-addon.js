@@ -50,12 +50,12 @@ function sync(){
     if(!confirmed||!core.same(confirmed,event))continue;
     const y=read();y.events=y.events.map(e=>e.id===eventId?confirmed:e);y.pending=y.pending.filter(k=>k!==eventId);delete y.errors[eventId];write(y);
    }
-   const final=read();final.lastSync=new Date().toISOString();write(final);signal();return !final.pending.length;
+   const final=read();final.lastSync=new Date().toISOString();delete final.syncError;write(final);signal();return !final.pending.length;
   }catch(e){try{const x=read();x.syncError=e.message||"Не удалось синхронизировать";write(x)}catch{}return false}
   finally{syncing=null;signal()}
  })();return syncing;
 }
-function status(){const x=read();return api.isContract?"В очереди: "+x.pending.length+" · последняя связь: "+(x.lastSync?new Date(x.lastSync).toLocaleString("ru-RU"):"ещё не подтверждена"):"Старый контракт: журнал только на этом устройстве";}
+function status(){const x=read();return api.isContract?"В очереди: "+x.pending.length+" · последняя связь: "+(x.lastSync?new Date(x.lastSync).toLocaleString("ru-RU"):"ещё не подтверждена")+(x.syncError?" · "+x.syncError:"")+(Object.keys(x.errors).length?" · ошибок "+Object.keys(x.errors).length:""):"Старый контракт: журнал только на этом устройстве";}
 function modal(title){
  doc.getElementById("cs45-overlay")?.remove();const el=node("div",null,"cs42-overlay");el.id="cs45-overlay";el.style.zIndex="240000";
  const wrap=node("section",null,"cs42-wrap"),head=node("header",null,"cs42-head"),body=node("div"),info=node("p",null,"cs42-status");head.append(node("h2",title),button("×",()=>el.remove(),"cs42-close"));wrap.append(head,info,body);el.append(wrap);doc.body.append(el);
@@ -111,6 +111,7 @@ function handover(){
  add("Температурные отклонения за последние 7 судовых дней",x.events.filter(e=>e.kind==="temperature"&&e.work_date>=core.addDays(today(),-6)&&e.work_date<=today()&&(e.payload.value<e.payload.min||e.payload.value>e.payload.max)).map(e=>e.work_date+" · "+e.payload.place+" · "+e.payload.value+" °C · "+e.payload.action));
  const safe=k=>{try{return JSON.parse(store.getItem(k)||"null")}catch{return null}};
  const a=safe("kambuz_assets_cache_v44");
+ if(!Array.isArray(a?.faults)||!Array.isArray(a?.loans)||!Array.isArray(a?.lots))lines.push("ВНИМАНИЕ: часть сведений о партиях, имуществе или неисправностях не загружена.");
  if(a?.owner===api.owner&&a.contract===c.id){
  add("Открытые неисправности (кэш от "+(a.faultsAt||"неизвестно")+")",arr(a.faults).filter(f=>f.status==="open").map(f=>(arr(a.assets).find(y=>y.id===f.asset_id)?.name||f.asset_id)+" · "+f.description));
  add("Имущество на руках (кэш от "+(a.loansAt||"неизвестно")+")",root.CREWSTOCK_ASSETS_CORE.loanBalances(arr(a.loans)).filter(e=>e.outstanding>0).map(e=>e.destination+" · "+e.item_name+" · "+fmt(e.outstanding)+" "+e.unit));
@@ -129,7 +130,7 @@ function openHandover(){
  ui.body.append(field("Важная заметка для сменщика",note),button("Сохранить заметку",()=>guard(ui,()=>{append("note",{note:note.value},today());note.value="";draw()}),"primary full"),syncButton(ui,draw),box,button("Скачать отчёт TXT",()=>guard(ui,()=>download(handover(),"crewstock-handover-"+today()+".txt")),"primary full"),button("Печать / сохранить PDF",()=>guard(ui,()=>{const w=root.open("","_blank");if(!w)throw Error("Браузер заблокировал окно. Используй TXT.");w.document.title="CrewStock — передача дел";const p=w.document.createElement("pre");p.textContent=handover();p.style.cssText="white-space:pre-wrap;font:13px Arial;padding:16px";w.document.body.append(p);w.print()})));
  guard(ui,draw);sync().then(()=>{if(ui.el.isConnected)guard(ui,draw)});
 }
-function homeSummary(){try{if(!api.owner)return "";const x=read(),s=core.summary(x.events,today());return "Сегодня: "+s.due+" · просрочено: "+s.overdue+" · выполнено: "+s.done+" · отклонений температуры: "+s.deviations+(api.isContract?" · в очереди "+x.pending.length:" · локальный журнал")}catch{return "Проверь локальный журнал"}}
+function homeSummary(){try{if(!api.owner)return "";const x=read();if(!x.events.length)return "Настрой задачи и начни вести температурный журнал"+(api.isContract?"":" · локально");const s=core.summary(x.events,today());return "Сегодня: "+s.due+" · просрочено: "+s.overdue+" · выполнено: "+s.done+" · отклонений температуры: "+s.deviations+(api.isContract?" · в очереди "+x.pending.length:" · локальный журнал")}catch{return "Проверь локальный журнал"}}
 root.CREWSTOCK_WORK={openTasks,openTemperature,openHandover,homeSummary,sync};
 root.addEventListener("online",()=>{void sync()});doc.addEventListener("visibilitychange",()=>{if(doc.visibilityState==="visible")void sync()});
 })(typeof window!=="undefined"?window:null);
