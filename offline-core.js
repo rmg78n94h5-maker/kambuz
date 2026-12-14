@@ -39,5 +39,22 @@ function library(){
   timer=setTimeout(()=>finish(Error("Нет ответа от облачного модуля")),8000);root.document.head.appendChild(s);
  }).finally(()=>{pending=null});return pending;
 }
-root.CREWSTOCK_OFFLINE={...api,library,options:()=>({global:{fetch:deadlineFetch(root.fetch.bind(root))}})};
+async function workerRequest(type){
+ const reg=await root.navigator.serviceWorker?.getRegistration("./");
+ if(!reg?.active)throw Error("Нет активного офлайн-модуля. Открой приложение с интернетом и обнови.");
+ return new Promise((resolve,reject)=>{
+  const channel=new MessageChannel(),timer=setTimeout(()=>{channel.port1.close();reject(Error("Нет ответа от офлайн-модуля. Проверь связь и повтори."))},type==="PREPARE_OFFLINE"?60000:5000);
+  channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();if(e.data?.error)reject(Error(e.data.error));else resolve(e.data)};
+  reg.active.postMessage({type},[channel.port2]);
+ });
+}
+function openPreparation(){
+ const d=root.document,el=d.createElement("div");el.className="modal-backdrop";el.style.zIndex="210000";
+ el.innerHTML='<div class="modal wide"><div class="modal-head"><h3>Подготовка к офлайн</h3><button class="close" type="button">✕</button></div><div class="modal-scroll"><p>Проверка сохранённых файлов. PDF / Excel нужно заранее загрузить при хорошей связи. Склад должен быть синхронизирован отдельно.</p><div id="cs52-status"></div><button class="secondary full" id="cs52-check">Проверить файлы</button><button class="primary full" id="cs52-prepare">Загрузить библиотеки PDF и Excel</button><p>Проверка не подтверждает сохранность кэша после очистки iOS. Паспорта, партии, возвратное имущество и проведение накладной пока требуют интернета для записи.</p></div></div>';
+ d.body.append(el);el.querySelector(".close").onclick=()=>el.remove();
+ const status=el.querySelector("#cs52-status"),prepare=el.querySelector("#cs52-prepare"),check=el.querySelector("#cs52-check");
+ async function run(type){prepare.disabled=check.disabled=true;status.textContent=type==="PREPARE_OFFLINE"?"Загружаю библиотеки…":"Проверяю…";try{const r=await workerRequest(type);status.textContent="Версия кэша: "+r.version+" · файлы приложения: "+r.shell.ready+"/"+r.shell.total+" · PDF/Excel: "+r.optional.ready+"/"+r.optional.total+(r.shell.missing.length?" · отсутствуют файлы приложения":"")+(r.optional.missing.length?" · не все библиотеки доступны офлайн":" · библиотеки сохранены")}catch(e){status.textContent=e.message}finally{prepare.disabled=!root.navigator.onLine;check.disabled=false}}
+ check.onclick=()=>run("CHECK_OFFLINE");prepare.onclick=()=>run("PREPARE_OFFLINE");void run("CHECK_OFFLINE");
+}
+root.CREWSTOCK_OFFLINE={...api,library,options:()=>({global:{fetch:deadlineFetch(root.fetch.bind(root))}}),openPreparation};
 })(typeof window!=="undefined"?window:null);

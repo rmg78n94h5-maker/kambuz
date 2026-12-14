@@ -52,6 +52,22 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('message', event => {
   if(event.data?.type === 'SKIP_WAITING') self.skipWaiting();
+  if(!['CHECK_OFFLINE','PREPARE_OFFLINE'].includes(event.data?.type)||!event.ports?.[0])return;
+  const port=event.ports[0];
+  event.waitUntil((async()=>{
+    try{
+      const cache=await caches.open(CACHE);
+      if(event.data.type==='PREPARE_OFFLINE'){
+        await Promise.allSettled(PDF_ASSETS.map(async resource=>{
+          if(await cache.match(resource))return;
+          const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),25000);
+          try{const response=await fetch(new Request(resource,{cache:'reload',signal:controller.signal}));if(!response.ok)throw Error('Library unavailable');await cache.put(resource,response)}finally{clearTimeout(timer)}
+        }));
+      }
+      async function status(resources){const missing=[];for(const resource of resources)if(!await cache.match(resource))missing.push(resource);return {total:resources.length,ready:resources.length-missing.length,missing}}
+      port.postMessage({version:VERSION,shell:await status(CORE),optional:await status(PDF_ASSETS)});
+    }catch(e){port.postMessage({error:e.message||'Ошибка проверки кэша'})}
+  })());
 });
 
 async function currentCached(request){

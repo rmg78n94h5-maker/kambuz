@@ -170,8 +170,10 @@
   }
   async function loadCloudSilent(){
     if(!cloudEnabled||!navigator.onLine)return;
-    const [items,ops]=await Promise.all([fetchAll("items","name",true),fetchAll("operations","created_at",false)]);
+    const [items,ops,merges]=await Promise.all([fetchAll("items","name",true),fetchAll("operations","created_at",false),fetchAll("item_merges","id",true)]);
     const queue=getQueue(),overlay=window.CREWSTOCK_RELIABILITY.overlayQueue(queue,ops||[]);
+    const dead=new Set(merges.map(m=>String(m.source_item_id))),needed=new Set(queue.map(t=>String(t.item_id)));
+    state.items=state.items.filter(i=>!dead.has(String(i.id))||needed.has(String(i.id)));
     if(items) state.items=applyPendingOverlay(items,overlay);
     repairKnownUnits();
     if(ops){
@@ -540,6 +542,7 @@
     else if(a==="cs42-invoice")window.CREWSTOCK_SUPPLY?.openImport();
     else if(a==="cs42-suppliers")window.CREWSTOCK_SUPPLY?.openSuppliers();
     else if(a==="cs42-history")window.CREWSTOCK_SUPPLY?.openHistory();
+    else if(a==="cs52-offline")window.CREWSTOCK_OFFLINE.openPreparation();
     else if(a==="cs41-backup")window.CREWSTOCK_41.openBackup();
     else if(a==="cs41-intake"){if(window.KAMBUZ_INVENTORY?.openIntake)window.KAMBUZ_INVENTORY.openIntake();else toast("Модуль приёмки загружается")}
     else if(a==="add-item") itemForm();
@@ -607,9 +610,7 @@
         render();
         document.dispatchEvent(new CustomEvent("kambuz-operation-deleted",{detail:{operationId:o.id,itemId:o.item_id}}));
         toast(navigator.onLine?`Удалено · возвращено ${fmt(delta)} ${unit}`:`Удалено офлайн · возвращено ${fmt(delta)} ${unit}`);
-        if(navigator.onLine){
-          try{await ensureCloud();await syncPending()}catch(err){console.error(err)}
-        }
+        scheduleSync();
       }catch(err){
         console.error(err);btn.disabled=false;toast("Не удалось удалить операцию");
       }
@@ -704,7 +705,7 @@
         let saved;
         if(isEdit){Object.assign(item,payload);saved=item}else{saved={id:uid(),qty:0,...payload};state.items.push(saved)}
         saveLocal();queueItemUpsert(saved);el.remove();render();toast(navigator.onLine?"Товар сохранён — синхронизирую":"Товар сохранён офлайн — ожидает синхронизации");
-        if(navigator.onLine){try{await ensureCloud();await syncPending()}catch(err){console.error(err)}}
+        scheduleSync();
       }catch(err){console.error(err);toast("Не удалось сохранить товар")}
     };
   }
@@ -1078,7 +1079,7 @@
   async function issueStores(lines,place,note){
     const api=window.KAMBUZ_CONTRACTS,store=api.storage;
     if(!api.owner)throw Error("Сначала войди в аккаунт");
-    if(state.syncing||state.issuing)throw Error("Дождись завершения текущей синхронизации");
+    if(state.issuing)throw Error("Дождись завершения текущей локальной операции");
     if(api.isContract&&!api.list().some(c=>c.id===api.active.id&&c.status==="active"))throw Error("Контракт закрыт или недоступен");
     state.issuing=true;
     try{
@@ -1100,7 +1101,7 @@
   async function datedFoodExpense(itemId,amount,stamp,comment){
     const api=window.KAMBUZ_CONTRACTS;
     if(!api.owner)throw Error("Сначала войди в аккаунт");
-    if(state.syncing||state.connecting||state.issuing)throw Error("Дождись завершения текущей операции");
+    if(state.issuing)throw Error("Дождись завершения текущей локальной операции");
     if(api.isContract&&!api.list().some(c=>c.id===api.active.id&&c.status==="active"))throw Error("Контракт закрыт или недоступен");
     const i=state.items.find(i=>i.id===itemId&&i.category==="Продукты");
     const date=localDateKey(stamp);
