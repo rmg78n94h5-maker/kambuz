@@ -1,5 +1,5 @@
 (() => {
-  const APP_VERSION = "4.2.0-beta.1";
+  const APP_VERSION = "4.3.0-beta.1";
   const CATEGORIES = ["Химия","Хозтовары","Посуда","Инвентарь","Продукты"];
   const UNITS = ["шт.","бут.","упак.","рулон","пачка","кг","г","л","мл","компл."];
   const WRITE_OFF_REASONS = ["Брак","Повреждение","Протечка","Разбилось","Просрочено","Потеряно","Выброшено","Ошибка поставки","Другое"];
@@ -384,6 +384,7 @@
       <small>Последняя подтверждённая полная синхронизация: ${esc(syncText)}</small>
       <div class="cs41-buttons"><button class="secondary compact" data-action="sync-panel">Проверить синхронизацию</button><button class="secondary compact" data-action="cs41-backup">Резервная копия</button></div>
     </div>
+    <div class="cs41-panel"><b>Хозяйственное снабжение</b><small>Химия, расходники, посуда и инвентарь</small><button class="primary full" data-action="cs43-issue">Выдача по каютам</button><div class="cs41-buttons"><button class="secondary compact" data-action="cs43-forecast">Заявка IMPA</button><button class="secondary compact" data-action="cs43-journal">Журнал выдачи</button><button class="secondary compact" data-action="cs43-costs">Расходы</button><button class="secondary compact" data-action="cs43-links">Связи IMPA</button></div></div>
     <div class="cs41-panel"><b>Поставки и накладные</b><small>Excel / CSV, провизия и хозснабжение · цены в валюте поставки</small><button class="primary full" data-action="cs42-invoice">Импорт накладной</button><div class="cs41-buttons"><button class="secondary compact" data-action="cs42-suppliers">Поставщики</button><button class="secondary compact" data-action="cs42-history">История накладных</button></div></div>
     <div class="cs41-panel"><b>Приёмка / пересчёт судовых запасов</b><small>Ввод фактического количества списком, без отдельных поступлений.</small><button class="primary full" data-action="cs41-intake">Открыть быстрый подсчёт</button></div>
 
@@ -502,6 +503,11 @@
         <button data-action="cs42-invoice"><span class="menu-icon">＋</span><div><b>Импорт накладной</b><small>Excel / CSV · поставка и закупочные цены</small></div><i>›</i></button>
         <button data-action="cs42-suppliers"><span class="menu-icon">☷</span><div><b>Поставщики</b><small>Компании, порты и контакты</small></div><i>›</i></button>
         <button data-action="cs42-history"><span class="menu-icon">≣</span><div><b>История накладных</b><small>Документы, валюты, курсы и суммы</small></div><i>›</i></button>
+        <button data-action="cs43-issue"><span class="menu-icon">−</span><div><b>Выдача по каютам</b><small>Химия, расходники и инвентарь</small></div><i>›</i></button>
+        <button data-action="cs43-journal"><span class="menu-icon">≣</span><div><b>Журнал выдачи</b><small>По помещениям · CSV</small></div><i>›</i></button>
+        <button data-action="cs43-forecast"><span class="menu-icon">⌁</span><div><b>Заявка на хозснабжение</b><small>Прогноз и черновик IMPA</small></div><i>›</i></button>
+        <button data-action="cs43-links"><span class="menu-icon">▦</span><div><b>Привязки IMPA</b><small>Карточки склада и фасовка</small></div><i>›</i></button>
+        <button data-action="cs43-costs"><span class="menu-icon">₽</span><div><b>Расход хозснабжения</b><small>Отдельно от провизии · CSV</small></div><i>›</i></button>
         <button data-action="impa-catalog"><span class="menu-icon">▦</span><div><b>Каталог IMPA</b><small>Камбуз, каюты и быт · заявки</small></div><i>›</i></button>
       </div>
       <div class="more-section-title"><span>Отчёты</span></div>
@@ -548,6 +554,11 @@
       state.category=["Продукты","Химия","Хозтовары","Посуда","Инвентарь"][idx]||"Все";
       state.query="";state.stockFilters=defaultStockFilters();saveStockFilters();state.tab="stock";render();
     }
+    else if(a==="cs43-issue")window.CREWSTOCK_STORES?.openIssue();
+    else if(a==="cs43-journal")window.CREWSTOCK_STORES?.openIssueHistory();
+    else if(a==="cs43-links")window.CREWSTOCK_STORES?.openLink();
+    else if(a==="cs43-forecast")window.CREWSTOCK_STORES?.openForecast();
+    else if(a==="cs43-costs")window.CREWSTOCK_STORES?.openCosts();
     else if(a==="cs42-invoice")window.CREWSTOCK_SUPPLY?.openImport();
     else if(a==="cs42-suppliers")window.CREWSTOCK_SUPPLY?.openSuppliers();
     else if(a==="cs42-history")window.CREWSTOCK_SUPPLY?.openHistory();
@@ -756,10 +767,14 @@
       <button class="writeoff" data-op="writeoff"><span>×</span>Списание</button>
       <button class="secondary" data-op="adjustment"><span>≡</span>Остаток</button>
     </div>
+    ${["Химия","Хозтовары","Посуда","Инвентарь"].includes(i.category)?'<div class="cs41-buttons"><button class="secondary compact" data-cs43-link>Привязать IMPA</button><button class="secondary compact" data-cs43-issue>Выдать в каюту</button></div>':""}
     <h3>Последние операции</h3><div>${history}</div>
     <button class="secondary full product-edit-button" data-edit-item>Изменить товар</button>`);
     el.querySelectorAll("[data-op]").forEach(b=>b.onclick=()=>singleOperation(i,b.dataset.op));
     el.querySelector("[data-edit-item]").onclick=()=>{el.remove();itemForm(i)};
+    const link=el.querySelector("[data-cs43-link]"),issue=el.querySelector("[data-cs43-issue]");
+    if(link)link.onclick=()=>{el.remove();window.CREWSTOCK_STORES.openLink(i.id)};
+    if(issue)issue.onclick=()=>{el.remove();window.CREWSTOCK_STORES.openIssue(i.id)};
   }
 
   function openBasket(type){
@@ -1075,12 +1090,37 @@
     if(cloudEnabled&&navigator.onLine&&!getQueue().length){try{await loadCloudSilent()}catch(e){console.error(e);updateSyncLabel()}}
     else render();
   }
-  window.CREWSTOCK_42_CAN_POST=()=>!state.syncing&&!getQueue().length;
+  function storesSnapshot(){
+    const q=getQueue(),deleted=new Set(q.filter(o=>o.kind==="operation_delete").map(o=>o.operation_id));
+    return {items:state.items.map(i=>({...i})),ops:state.ops.filter(o=>!deleted.has(o.id)).map(o=>({...o})),pending:q.length,lastSync:window.KAMBUZ_CONTRACTS.storage.getItem("kambuz_last_clean_sync")};
+  }
+  async function issueStores(lines,place,note){
+    const api=window.KAMBUZ_CONTRACTS,store=api.storage;
+    if(!api.owner)throw Error("Сначала войди в аккаунт");
+    if(state.syncing||state.issuing)throw Error("Дождись завершения текущей синхронизации");
+    if(api.isContract&&!api.list().some(c=>c.id===api.active.id&&c.status==="active"))throw Error("Контракт закрыт или недоступен");
+    state.issuing=true;
+    try{
+      const core=window.CREWSTOCK_STORES_CORE,ops=core.prepareIssue(state.items,lines,place,note,uid,now(),state.user).map(o=>({...o,pending:hasCloudConfig}));
+      const changes=new Map(ops.map(o=>[o.item_id,o.new_qty]));
+      const nextItems=state.items.map(i=>changes.has(i.id)?{...i,qty:changes.get(i.id),updated_at:ops[0].created_at}:i);
+      const nextOps=[...ops,...state.ops],nextQueue=hasCloudConfig?[...getQueue(),...ops.map(o=>({...o,kind:"operation",status:"pending"}))]:getQueue();
+      const writes=[[STORAGE.queue,JSON.stringify(nextQueue)],[STORAGE.items,JSON.stringify(nextItems)],[STORAGE.ops,JSON.stringify(nextOps)]],before=writes.map(([k])=>[k,store.getItem(k)]);
+      try{for(const [k,v] of writes)store.setItem(k,v)}
+      catch(err){let fail=false;for(const [k,v] of before)try{if(v===null)store.removeItem(k);else store.setItem(k,v)}catch{fail=true}throw Error(fail?"Ошибка хранения. Не продолжай операции; сохрани резервную копию.":"Выдача не сохранена: "+err.message)}
+      state.items=nextItems;state.ops=nextOps;
+      try{updateSyncLabel();if(hasCloudConfig&&navigator.onLine&&await ensureCloud())await syncPending()}catch(err){console.error(err)}
+      const pendingIds=new Set(getQueue().map(o=>o.id));
+      return {count:ops.length,pending:ops.some(o=>pendingIds.has(o.id))};
+    }finally{state.issuing=false}
+  }
+  window.CREWSTOCK_STORES_APP={snapshot:storesSnapshot,issue:issueStores};
+  window.CREWSTOCK_42_CAN_POST=()=>!state.syncing&&!state.issuing&&!getQueue().length;
   window.KAMBUZ_OPERATIONS={deleteOperation};
   window.addEventListener("online",async()=>{if(!hasCloudConfig){updateSyncLabel();return}state.syncError=null;state.sync="🟡 Синхронизация…";render();try{await connectCloudAndSync();toast(getQueue().length?"Связь есть, операции ещё ожидают отправки":"Связь появилась — данные синхронизированы")}catch(e){console.error(e);updateSyncLabel();toast("Данные ждут отправки — повторю при следующем подключении")}});
   document.addEventListener("visibilitychange",()=>{if(window.KAMBUZ_CONTRACTS.isContract&&document.visibilityState==="visible"&&navigator.onLine&&!state.syncing)connectCloudAndSync()});
   window.addEventListener("offline",()=>{state.syncError=null;updateSyncLabel();toast("Нет интернета — работаем офлайн")});
-  if("serviceWorker" in navigator)navigator.serviceWorker.register("service-worker.js?v=4.2.0-beta.1", {scope:"./"})
+  if("serviceWorker" in navigator)navigator.serviceWorker.register("service-worker.js?v=4.3.0-beta.1", {scope:"./"})
     .then(reg=>reg.update().catch(()=>{}))
     .catch(console.error);
   load();

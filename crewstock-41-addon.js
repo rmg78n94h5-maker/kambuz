@@ -2,8 +2,8 @@
 (function(root){
 "use strict";
 const GLOBAL=["kambuz_user","kambuz_stock_filters","kambuz_stock_sort","kambuz_impa_favorites_v1"];
-const DATA=["kambuz_supply_draft_v42","kambuz_items","kambuz_ops","kambuz_pending_ops","kambuz_inventories","kambuz_active_inventory_id","kambuz_receipt_import_history","kambuz_last_receipt_import","kambuz_impa_draft_v1","kambuz_impa_vessel","kambuz_bulk_writeoff_draft","kambuz_duplicate_ignored_pairs","kambuz_invalid_ops_backup","kambuz_merge_tombstone_reload","kambuz_last_sync","kambuz_last_clean_sync","kambuz_last_network_fail_at"];
-const RECOVER=["kambuz_supply_draft_v42","kambuz_impa_draft_v1","kambuz_impa_vessel","kambuz_bulk_writeoff_draft","kambuz_receipt_import_history","kambuz_last_receipt_import","kambuz_duplicate_ignored_pairs"];
+const DATA=["kambuz_stores_impa_links_v43","kambuz_supply_draft_v42","kambuz_items","kambuz_ops","kambuz_pending_ops","kambuz_inventories","kambuz_active_inventory_id","kambuz_receipt_import_history","kambuz_last_receipt_import","kambuz_impa_draft_v1","kambuz_impa_vessel","kambuz_bulk_writeoff_draft","kambuz_duplicate_ignored_pairs","kambuz_invalid_ops_backup","kambuz_merge_tombstone_reload","kambuz_last_sync","kambuz_last_clean_sync","kambuz_last_network_fail_at"];
+const RECOVER=["kambuz_stores_impa_links_v43","kambuz_supply_draft_v42","kambuz_impa_draft_v1","kambuz_impa_vessel","kambuz_bulk_writeoff_draft","kambuz_receipt_import_history","kambuz_last_receipt_import","kambuz_duplicate_ignored_pairs"];
 const arr=s=>{try{const a=JSON.parse(s);return Array.isArray(a)?a:[]}catch{return []}};
 const uuid=s=>/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s||"");
 function collect(raw,api){

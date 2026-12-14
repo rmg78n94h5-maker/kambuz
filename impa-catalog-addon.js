@@ -1,5 +1,5 @@
 (()=>{
-  const VERSION="0.6.3";
+  const VERSION="0.7.0";
   const DATA=window.KAMBUZ_IMPA_DATA||{items:[],sections:{}};
   const KEY_DRAFT="kambuz_impa_draft_v1";
   const KEY_FAV="kambuz_impa_favorites_v1";
@@ -146,6 +146,7 @@
         <div><small>Раздел IMPA</small><b>${esc(labelSection(i.section))}</b></div>
       </div>
       <button class="impa-primary" type="button" data-impa-add="${esc(i.code)}">＋ В заявку</button>
+      <button class="impa-secondary" style="margin-top:8px" type="button" data-impa-link="${esc(i.code)}">Связать со складом</button>
       <button class="impa-secondary" style="margin-top:8px" type="button" data-impa-fav="${esc(i.code)}">${inFav?"♥ Убрать из избранного":"♡ В избранное"}</button>
     `;
   }
@@ -197,6 +198,7 @@
   function bindBody(){
     $$("[data-impa-item]",root).forEach(el=>el.onclick=e=>{if(e.target.closest("[data-impa-add]"))return;const i=DATA.items.find(x=>x.code===el.dataset.impaItem);if(i){rememberCatalogScroll();state.selected=i;state.view="product";render()}});
     $$("[data-impa-add]",root).forEach(b=>b.onclick=e=>{e.stopPropagation();const i=DATA.items.find(x=>x.code===b.dataset.impaAdd);if(i)editLine(i)});
+    $$("[data-impa-link]",root).forEach(b=>b.onclick=()=>{const code=b.dataset.impaLink;close();window.CREWSTOCK_STORES?.openLink("",code)});
     $$("[data-impa-back]",root).forEach(b=>b.onclick=()=>goCatalog());
     $$("[data-impa-fav]",root).forEach(b=>b.onclick=()=>{const f=favs(),code=b.dataset.impaFav;f.has(code)?f.delete(code):f.add(code);saveFavs(f)});
     $$("[data-impa-edit]",root).forEach(b=>b.onclick=()=>{const line=draft().find(x=>x.code===b.dataset.impaEdit),i=DATA.items.find(x=>x.code===b.dataset.impaEdit)||line;if(i)editLine(i,line)});
@@ -342,5 +344,11 @@
     state.view="catalog";state.selected=null;state.catalogScroll=0;state.limit=PAGE_SIZE;render();
   }
   function close(){root?.remove();root=null}
-  window.KAMBUZ_IMPA={version:VERSION,open,close,getDraft:draft};
+  function appendSuggested(lines){
+    const d=draft(),seen=new Set(d.map(x=>String(x.code)));let count=0;
+    for(const x of lines){const code=String(x.code),i=DATA.items.find(i=>String(i.code)===code),qty=Number(x.qty);if(!i||seen.has(code)||!Number.isFinite(qty)||qty<=0||qty>100000000||i.uom!==x.uom)continue;d.push({...i,qty,comment:""});seen.add(code);count++}
+    if(count)saveDraft(d);return count;
+  }
+  function openDraft(){open();state.view="draft";state.selected=null;render()}
+  window.KAMBUZ_IMPA={version:VERSION,open,close,getDraft:draft,appendSuggested,openDraft};
 })();
