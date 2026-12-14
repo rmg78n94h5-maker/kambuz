@@ -116,7 +116,7 @@ function openLoans(prefill=""){
  const data=await load("loans");if(!ui.el.isConnected)return;
  let events=data.rows;const items=snapshot().items.filter(i=>["Хозтовары","Инвентарь","Посуда"].includes(i.category)).sort((a,b)=>name(a).localeCompare(name(b),"ru"));
  const form=card(),list=card(),search=input(""),pendingBox=card();search.placeholder="Каюта или товар";
- ui.body.append(node("p","Временная выдача уменьшает свободный остаток; возврат увеличивает его. Это корректировки, не потребление. Окончательный расход оформляй отдельно. При возврате повреждённого имущества оно попадает обратно на склад: при необходимости оформи списание.","cs42-note"),pendingBox,form,field("Поиск выданного",search),list);
+ ui.body.append(node("p","Временная выдача уменьшает свободный остаток; возврат увеличивает его. Это корректировки, не потребление. При инвентаризации считай только имущество на складе, не включай выданное в каюты. Окончательный расход оформляй отдельно. При возврате повреждённого имущества оно попадает обратно на склад: при необходимости оформи списание.","cs42-note"),pendingBox,form,field("Поиск выданного",search),list);
  const updateCache=()=>{try{write(CACHE,{...read(CACHE),loans:events,loansAt:new Date().toISOString()})}catch{}};
  function pending(){return read(PENDING)?.event||null}
  function same(a,b){return a.id===b.id&&a.contract_id===b.contract_id&&a.item_id===b.item_id&&a.kind===b.kind&&(a.parent_id||null)===(b.parent_id||null)&&Number(a.quantity)===Number(b.quantity)&&a.unit===b.unit&&a.destination===b.destination&&a.condition===b.condition&&a.note===b.note}
@@ -124,7 +124,12 @@ function openLoans(prefill=""){
   allowed();if(!root.CREWSTOCK_42_CAN_POST?.())throw Error("Сначала дождись завершения синхронизации и отправь старые операции.");
   if(!pending())write(PENDING,{event:ev});
   else if(!same(pending(),ev))throw Error("Сначала проверь предыдущую выдачу");
-  const c=await api.registryClient();const {data:saved,error}=await c.from(tables.loans).insert(ev).select("*").single();
+  const c=await api.registryClient();
+  // Check a previously submitted event before attempting an insert again.
+  const {data:known,error:checkError}=await c.from(tables.loans).select("*").eq("contract_id",api.active.id).eq("id",ev.id).maybeSingle();
+  if(checkError)throw checkError;
+  if(known&&!same(known,ev))throw Error("Конфликт идентификатора операции. Не отправляй её повторно.");
+  const {data:saved,error}=known?{data:known,error:null}:await c.from(tables.loans).insert(ev).select("*").single();
   let confirmed=saved;
   if(error){
    const {data:existing,error:lookup}=await c.from(tables.loans).select("*").eq("contract_id",api.active.id).eq("id",ev.id).maybeSingle();

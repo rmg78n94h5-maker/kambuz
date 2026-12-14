@@ -137,4 +137,15 @@ create policy update_own on public.crewstock_assets for update to authenticated 
 grant update(status,resolution) on public.crewstock_asset_faults to authenticated;
 create policy update_own on public.crewstock_asset_faults for update to authenticated using(exists(select 1 from public.kambuz_contracts c where c.id=contract_id and c.owner_id=(select auth.uid()) and c.status='active')) with check(exists(select 1 from public.kambuz_contracts c where c.id=contract_id and c.owner_id=(select auth.uid()) and c.status='active'));
 revoke all on function public.crewstock_validate_lots(),public.crewstock_fault_stamp(),public.crewstock_apply_loan_event() from public,anon,authenticated;
+create function public.crewstock_guard_loan_item() returns trigger language plpgsql security invoker set search_path='' as $$
+begin
+ if new.unit is distinct from old.unit or new.category is distinct from old.category then
+  if exists(select 1 from public.crewstock_loan_events e where e.contract_id=old.contract_id and e.item_id=old.id and e.kind='issue' and e.quantity>(select coalesce(sum(r.quantity),0) from public.crewstock_loan_events r where r.contract_id=e.contract_id and r.parent_id=e.id and r.kind='return')) then
+   raise exception 'Сначала верни выданный инвентарь: нельзя менять единицу или категорию';
+  end if;
+ end if;
+ return new;
+end;$$;
+create trigger guard_loan_item_change before update of unit,category on public.kambuz_contract_items for each row execute function public.crewstock_guard_loan_item();
+revoke all on function public.crewstock_guard_loan_item() from public,anon,authenticated;
 commit;
