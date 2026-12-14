@@ -76,7 +76,7 @@ function openImport(){
   if(!root.navigator.onLine){ui.info("Нет интернета. Черновик сохранён, проведение доступно онлайн.",true);return}
   if(queue().length||root.CREWSTOCK_42_CAN_POST?.()===false){ui.info("Сначала дождись завершения синхронизации и отправь предыдущие операции.",true);return}
   if(!d.frozen){d.frozen=p;if(!persist()){delete d.frozen;return}}
-  btn.disabled=true;ui.el.dataset.busy="1";ui.info("Отправка накладной…");
+  btn.disabled=true;ui.body.inert=true;ui.el.dataset.busy="1";ui.info("Отправка накладной…");
   try{
    const c=await api.registryClient();
    const {data,error}=await c.rpc("crewstock_post_invoice",d.frozen);
@@ -87,11 +87,11 @@ function openImport(){
    if(!["posted","already_posted"].includes(data?.status))throw Error("Сервер не подтвердил проведение");
    store.removeItem(KEY);store.removeItem("kambuz_last_clean_sync");
    ui.body.replaceChildren(node("div","Накладная проведена. "+fmt(data.total_rub)+" ₽ по известным ценам.","cs42-card"),button("Обновить склад",()=>root.location.reload(),"primary full"));
-   ui.info("Остатки и цены сохранены на сервере. Обнови склад.");
-  }catch(e){ui.info("Подтверждение не получено: "+(e.message||"связь прервана")+". Повторная отправка того же документа безопасна.",true)}
-  finally{btn.disabled=false;delete ui.el.dataset.busy}
+   ui.close.onclick=()=>root.location.reload();ui.info("Остатки и цены сохранены на сервере. Обнови склад.");
+  }catch(e){rebuild()}
+  finally{btn.disabled=false;ui.body.inert=false;delete ui.el.dataset.busy}
  }
- if(d.frozen){const p=d.frozen,t=core.totals(p.p_lines,p.p_rate);ui.body.append(node("p","Накладная ожидает подтверждения сервера. Изменение документа заблокировано до получения результата."),node("p",p.p_number+" · "+p.p_currency+" · "+fmt(t.rub)+" ₽ · строк "+p.p_lines.length));const b=button("Проверить / повторить отправку",()=>post(p,b),"primary full");ui.body.append(b);return}
+ if(d.frozen){const p=d.frozen,t=core.totals(p.p_lines,p.p_rate);ui.info("Подтверждение проведения не получено. Повторная отправка того же документа безопасна.");ui.body.append(node("p","Накладная ожидает подтверждения сервера. Изменение документа заблокировано до получения результата."),node("p",p.p_number+" · "+p.p_currency+" · "+fmt(t.rub)+" ₽ · строк "+p.p_lines.length));const b=button("Проверить / повторить отправку",()=>post(p,b),"primary full");ui.body.append(b);return}
  if(legacy)ui.body.append(node("p","Предыдущий контракт: можно подготовить и проверить накладную. Проведение с ценами доступно только в новом контракте, чтобы не менять старую схему учёта.","cs42-note"));
  const meta=node("div",null,"cs42-card"),importBox=node("div",null,"cs42-card"),summary=node("p",null,"cs42-note"),rowsBox=node("div"),actions=node("div",null,"cs42-card");ui.body.append(meta,importBox,summary,rowsBox,actions);
  suppliers=cachedSuppliers();

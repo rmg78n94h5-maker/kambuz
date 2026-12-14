@@ -274,6 +274,6 @@
       catch(err){wrap.querySelector("#contract-error").textContent=err.message||"Не удалось создать контракт";button.disabled=false}
     };
   }
-  api.open=show;api.refresh=refresh;
+  api.open=show;api.refresh=refresh;api.registryClient=registryClient;
   root.document.addEventListener("click",e=>{if(e.target.closest?.("[data-contract-manager]"))show()});
 })(typeof window!=="undefined"?window:null);

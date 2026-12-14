@@ -22,7 +22,7 @@ function number(v,optional=false){
  const n=Number(s.replace(",","."));if(!Number.isFinite(n))throw Error("Некорректное число");return n;
 }
 function csv(text,delim){
- text=String(text).replace(/^\uFEFF/,"");if(!delim){const first=text.split(/\r?\n/).find(x=>x.trim())||"";const counts=[";","\t",","].map(c=>[c,first.split(c).length]);counts.sort((a,b)=>b[1]-a[1]);delim=counts[0][0]}
+ text=String(text).replace(/^\uFEFF/,"");if(!delim){const candidates=[";","\t",","].map(c=>{try{const rows=csv(text,c),d=detect(rows);return {c,score:d.score,cols:rows.slice(0,40).reduce((n,r)=>Math.max(n,r.length),0)}}catch{return {c,score:-1,cols:0}}});candidates.sort((a,b)=>b.score-a.score||b.cols-a.cols);delim=candidates[0].c}
  const rows=[];let row=[],s="",quoted=false;
  const push=()=>{row.push(s);s="";if(row.length>80)throw Error("Слишком много столбцов")};
  const finish=()=>{push();rows.push(row);row=[];if(rows.length>1500)throw Error("Слишком много строк; раздели файл")};

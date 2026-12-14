@@ -1,5 +1,5 @@
 (() => {
-  const APP_VERSION = "4.1.0-beta.1";
+  const APP_VERSION = "4.2.0-beta.1";
   const CATEGORIES = ["Химия","Хозтовары","Посуда","Инвентарь","Продукты"];
   const UNITS = ["шт.","бут.","упак.","рулон","пачка","кг","г","л","мл","компл."];
   const WRITE_OFF_REASONS = ["Брак","Повреждение","Протечка","Разбилось","Просрочено","Потеряно","Выброшено","Ошибка поставки","Другое"];
@@ -384,6 +384,7 @@
       <small>Последняя подтверждённая полная синхронизация: ${esc(syncText)}</small>
       <div class="cs41-buttons"><button class="secondary compact" data-action="sync-panel">Проверить синхронизацию</button><button class="secondary compact" data-action="cs41-backup">Резервная копия</button></div>
     </div>
+    <div class="cs41-panel"><b>Поставки и накладные</b><small>Excel / CSV, провизия и хозснабжение · цены в валюте поставки</small><button class="primary full" data-action="cs42-invoice">Импорт накладной</button><div class="cs41-buttons"><button class="secondary compact" data-action="cs42-suppliers">Поставщики</button><button class="secondary compact" data-action="cs42-history">История накладных</button></div></div>
     <div class="cs41-panel"><b>Приёмка / пересчёт судовых запасов</b><small>Ввод фактического количества списком, без отдельных поступлений.</small><button class="primary full" data-action="cs41-intake">Открыть быстрый подсчёт</button></div>
 
     ${low?`<div class="home-section-head"><div><span>Требует внимания</span><h3>Низкий остаток</h3></div><button class="link-btn" data-tab="stock">Открыть склад</button></div>
@@ -498,6 +499,9 @@
     return `<div class="page-head maritime-page-head"><div><div class="eyebrow">Сервис</div><h2>Ещё</h2><p>Отчёты, снабжение, данные и настройки CrewStock</p></div></div>
       <div class="more-section-title"><span>Снабжение</span></div>
       <div class="menu-list maritime-menu">
+        <button data-action="cs42-invoice"><span class="menu-icon">＋</span><div><b>Импорт накладной</b><small>Excel / CSV · поставка и закупочные цены</small></div><i>›</i></button>
+        <button data-action="cs42-suppliers"><span class="menu-icon">☷</span><div><b>Поставщики</b><small>Компании, порты и контакты</small></div><i>›</i></button>
+        <button data-action="cs42-history"><span class="menu-icon">≣</span><div><b>История накладных</b><small>Документы, валюты, курсы и суммы</small></div><i>›</i></button>
         <button data-action="impa-catalog"><span class="menu-icon">▦</span><div><b>Каталог IMPA</b><small>Камбуз, каюты и быт · заявки</small></div><i>›</i></button>
       </div>
       <div class="more-section-title"><span>Отчёты</span></div>
@@ -544,6 +548,9 @@
       state.category=["Продукты","Химия","Хозтовары","Посуда","Инвентарь"][idx]||"Все";
       state.query="";state.stockFilters=defaultStockFilters();saveStockFilters();state.tab="stock";render();
     }
+    else if(a==="cs42-invoice")window.CREWSTOCK_SUPPLY?.openImport();
+    else if(a==="cs42-suppliers")window.CREWSTOCK_SUPPLY?.openSuppliers();
+    else if(a==="cs42-history")window.CREWSTOCK_SUPPLY?.openHistory();
     else if(a==="cs41-backup")window.CREWSTOCK_41.openBackup();
     else if(a==="cs41-intake"){if(window.KAMBUZ_INVENTORY?.openIntake)window.KAMBUZ_INVENTORY.openIntake();else toast("Модуль приёмки загружается")}
     else if(a==="add-item") itemForm();
@@ -1068,11 +1075,12 @@
     if(cloudEnabled&&navigator.onLine&&!getQueue().length){try{await loadCloudSilent()}catch(e){console.error(e);updateSyncLabel()}}
     else render();
   }
+  window.CREWSTOCK_42_CAN_POST=()=>!state.syncing&&!getQueue().length;
   window.KAMBUZ_OPERATIONS={deleteOperation};
   window.addEventListener("online",async()=>{if(!hasCloudConfig){updateSyncLabel();return}state.syncError=null;state.sync="🟡 Синхронизация…";render();try{await connectCloudAndSync();toast(getQueue().length?"Связь есть, операции ещё ожидают отправки":"Связь появилась — данные синхронизированы")}catch(e){console.error(e);updateSyncLabel();toast("Данные ждут отправки — повторю при следующем подключении")}});
   document.addEventListener("visibilitychange",()=>{if(window.KAMBUZ_CONTRACTS.isContract&&document.visibilityState==="visible"&&navigator.onLine&&!state.syncing)connectCloudAndSync()});
   window.addEventListener("offline",()=>{state.syncError=null;updateSyncLabel();toast("Нет интернета — работаем офлайн")});
-  if("serviceWorker" in navigator)navigator.serviceWorker.register("service-worker.js?v=4.1.0-beta.1", {scope:"./"})
+  if("serviceWorker" in navigator)navigator.serviceWorker.register("service-worker.js?v=4.2.0-beta.1", {scope:"./"})
     .then(reg=>reg.update().catch(()=>{}))
     .catch(console.error);
   load();
