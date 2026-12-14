@@ -23,9 +23,9 @@ function write(x){store.setItem(KEY,JSON.stringify(x))}
 function access(){if(!api.owner)throw Error("Сначала войди в аккаунт");if(api.active.status==="archived")throw Error("Контракт закрыт")}
 function signal(){try{root.CREWSTOCK_WORK_REFRESH?.()}catch{}}
 function append(kind,p,date,taskId=null){
- access();const x=read(),payload=core.validate(kind,p,date);
+ access();if(kind!=="task"&&date>today())throw Error("Нельзя отметить событие будущей датой");const x=read(),payload=core.validate(kind,p,date);
  if(["done","retire"].includes(kind)){const task=x.events.find(e=>e.id===taskId&&e.kind==="task");if(!task||date<task.work_date)throw Error("Задача не найдена или неверная дата");if(x.events.some(e=>e.kind==="retire"&&e.task_id===taskId&&e.work_date<=date))throw Error("Задача отключена");if(kind==="done"&&x.events.some(e=>e.kind==="done"&&e.task_id===taskId&&e.work_date===date))throw Error("Задача уже отмечена за эту дату")}
- const e={id:root.crypto.randomUUID(),contract_id:api.active.id,kind,task_id:taskId,work_date:date,payload,recorded_at:new Date().toISOString()};
+ const e={id:root.crypto.randomUUID(),contract_id:api.active.id,kind,task_id:taskId,work_date:date,payload:{...payload,operator:String(store.getItem("kambuz_user")||"").slice(0,120)},recorded_at:new Date().toISOString()};
  x.events.push(e);if(api.isContract)x.pending.push(e.id);write(x);signal();void sync();return e;
 }
 let syncing=null;
@@ -41,8 +41,11 @@ function sync(){
    let x=read(),m=core.merge(remote,x.events,x.pending);
    x.events=m.events;x.pending=m.pending;for(const k of Object.keys(x.errors))if(!x.pending.includes(k))delete x.errors[k];for(const k of m.conflicts)x.errors[k]="Конфликт идентификатора";write(x);
    // New events may be added during network I/O; re-read before every write.
-   for(const eventId of x.pending.slice()){
-    if(m.conflicts.includes(eventId))continue;
+   const attempted=new Set(m.conflicts);
+   for(;;){
+    const eventId=read().pending.find(k=>!attempted.has(k));
+    if(!eventId)break;
+    attempted.add(eventId);
     const event=read().events.find(e=>e.id===eventId);if(!event)continue;
     const {data,error}=await c.from(table).insert(event).select("*").single();
     let confirmed=data;
@@ -81,7 +84,7 @@ function openTasks(filter="all"){
   if(!rows.length)list.append(node("small","Задачи не настроены. Добавь свои или выбери шаблон ниже."));
   for(const k of x.pending.filter(k=>x.errors[k]))list.append(node("p","Не отправлено: "+x.errors[k],"cs42-note"));
   history.replaceChildren(node("h3","Последние отметки"));const tasks=new Map(x.events.filter(e=>e.kind==="task").map(e=>[e.id,e]));
-  for(const e of x.events.filter(e=>["done","retire"].includes(e.kind)).sort((a,b)=>b.work_date.localeCompare(a.work_date)||b.recorded_at.localeCompare(a.recorded_at)).slice(0,30)){const t=tasks.get(e.task_id);history.append(node("p",e.work_date+" · "+(t?.payload.title||"Задача")+" · "+(e.kind==="done"?"Выполнено":"Отключено")+(e.payload.note?" · "+e.payload.note:"")+(x.pending.includes(e.id)?" · офлайн":"")))}
+  for(const e of x.events.filter(e=>["done","retire"].includes(e.kind)&&(category.value==="all"||tasks.get(e.task_id)?.payload.category===category.value)).sort((a,b)=>b.work_date.localeCompare(a.work_date)||b.recorded_at.localeCompare(a.recorded_at)).slice(0,30)){const t=tasks.get(e.task_id);history.append(node("p",e.work_date+" · "+(t?.payload.title||"Задача")+" · "+(e.kind==="done"?"Выполнено":"Отключено")+(e.payload.note?" · "+e.payload.note:"")+(x.pending.includes(e.id)?" · офлайн":"")))}
   ui.info(status());
  }
  form.append(node("h3","Новая повторяющаяся задача"),field("Что сделать",title),field("Помещение / каюта",place),field("Тип",type),field("Интервал, дней",interval),field("Первый срок",start));
@@ -92,14 +95,14 @@ function openTasks(filter="all"){
  date.onchange=category.onchange=()=>guard(ui,draw);guard(ui,draw);sync().then(()=>{if(ui.el.isConnected)guard(ui,draw)});
 }
 function openTemperature(){
- const ui=modal("Журнал температур"),form=card(),list=card(),date=input(today(),"date"),place=input(),value=input(),min=input(),max=input(),action=input(),from=input(today().slice(0,7)+"-01","date"),to=input(today(),"date"),search=input();
+ const ui=modal("Журнал температур"),form=card(),list=card(),date=input(today(),"date"),measuredTime=input(new Date().toTimeString().slice(0,5),"time"),place=input(),value=input(),min=input(),max=input(),action=input(),from=input(today().slice(0,7)+"-01","date"),to=input(today(),"date"),search=input();
  place.placeholder="Холодильник №1 / морозильная камера";for(const n of [value,min,max])n.inputMode="decimal";action.maxLength=2000;
- form.append(node("p","Вводи реальные показания. Пределы задаются по судовым процедурам и требованиям к хранимой продукции. При отклонении укажи, что предпринято.","cs42-note"),field("Судовая дата",date),field("Камера / оборудование",place),field("Фактическая температура, °C",value),field("Нижний предел, °C",min),field("Верхний предел, °C",max),field("Действие / примечание",action));
+ form.append(node("p","Вводи реальные показания. Пределы задаются по судовым процедурам и требованиям к хранимой продукции. При отклонении укажи, что предпринято.","cs42-note"),field("Судовая дата",date),field("Время замера (судовое)",measuredTime),field("Камера / оборудование",place),field("Фактическая температура, °C",value),field("Нижний предел, °C",min),field("Верхний предел, °C",max),field("Действие / примечание",action));
  const rows=()=>read().events.filter(e=>e.kind==="temperature"&&e.work_date>=from.value&&e.work_date<=to.value&&e.payload.place.toLowerCase().includes(search.value.toLowerCase().trim())).sort((a,b)=>b.work_date.localeCompare(a.work_date)||b.recorded_at.localeCompare(a.recorded_at));
- function draw(){const x=read(),xs=rows();list.replaceChildren(node("h3","Замеры · "+xs.length));for(const e of xs.slice(0,200)){const p=e.payload,bad=p.value<p.min||p.value>p.max,box=card();box.append(node("b",p.place+" · "+p.value+" °C"),node("small",e.work_date+" · записано "+new Date(e.recorded_at).toLocaleString("ru-RU")),node("p",(bad?"ОТКЛОНЕНИЕ":"В заданных пределах")+" · "+p.min+"…"+p.max+" °C"),node("p",p.action||"Без примечания"),node("small",x.pending.includes(e.id)?"Ожидает отправки":"Сохранено"));list.append(box)}if(xs.length>200)list.append(node("small","Первые 200; в CSV все."));ui.info(status())}
+ function draw(){const x=read(),xs=rows();list.replaceChildren(node("h3","Замеры · "+xs.length));for(const e of xs.slice(0,200)){const p=e.payload,bad=p.value<p.min||p.value>p.max,box=card();box.append(node("b",p.place+" · "+p.value+" °C"),node("small",e.work_date+" "+(p.measured_time||"")+" · записано "+new Date(e.recorded_at).toLocaleString("ru-RU")),node("p",(bad?"ОТКЛОНЕНИЕ":"В заданных пределах")+" · "+p.min+"…"+p.max+" °C"),node("p",p.action||"Без примечания"),node("small",x.pending.includes(e.id)?"Ожидает отправки":"Сохранено"));list.append(box)}if(xs.length>200)list.append(node("small","Первые 200; в CSV все."));ui.info(status())}
  place.onchange=()=>guard(ui,()=>{const last=read().events.filter(e=>e.kind==="temperature"&&e.payload.place.toLowerCase()===place.value.trim().toLowerCase()).sort((a,b)=>b.recorded_at.localeCompare(a.recorded_at))[0];if(last){min.value=String(last.payload.min);max.value=String(last.payload.max)}});
- form.append(button("Сохранить замер",()=>guard(ui,()=>{if(date.value>today())throw Error("Нельзя записать будущий замер");append("temperature",{place:place.value,value:value.value,min:min.value,max:max.value,action:action.value},date.value);value.value="";action.value="";draw();ui.info("Замер сохранён. "+status())}),"primary full"));
- ui.body.append(form,field("С даты",from),field("По дату",to),field("Поиск по камере",search),list,syncButton(ui,draw),button("CSV: температурный журнал",()=>guard(ui,()=>csv([["Судовая дата","Время записи (ISO)","Камера","Температура °C","Нижний предел","Верхний предел","Отклонение","Действие"],...rows().map(e=>{const p=e.payload;return [e.work_date,e.recorded_at,p.place,p.value,p.min,p.max,p.value<p.min||p.value>p.max?"Да":"Нет",p.action]})],"crewstock-temperature.csv")),"primary full"));
+ form.append(button("Сохранить замер",()=>guard(ui,()=>{if(date.value>today())throw Error("Нельзя записать будущий замер");append("temperature",{place:place.value,value:value.value,min:min.value,max:max.value,action:action.value,measured_time:measuredTime.value},date.value);value.value="";action.value="";draw();ui.info("Замер сохранён. "+status())}),"primary full"));
+ ui.body.append(form,field("С даты",from),field("По дату",to),field("Поиск по камере",search),list,syncButton(ui,draw),button("CSV: температурный журнал",()=>guard(ui,()=>csv([["Судовая дата","Судовое время замера","Время записи (ISO)","Камера","Температура °C","Нижний предел","Верхний предел","Отклонение","Действие","Пользователь","Статус"],...rows().map(e=>{const p=e.payload;return [e.work_date,p.measured_time,e.recorded_at,p.place,p.value,p.min,p.max,p.value<p.min||p.value>p.max?"Да":"Нет",p.action,p.operator,read().pending.includes(e.id)?"Ожидает":"Сохранено"]})],"crewstock-temperature.csv")),"primary full"));
  from.onchange=to.onchange=search.oninput=()=>guard(ui,draw);guard(ui,draw);sync().then(()=>{if(ui.el.isConnected)guard(ui,draw)});
 }
 function handover(){
@@ -131,6 +134,6 @@ function openHandover(){
  guard(ui,draw);sync().then(()=>{if(ui.el.isConnected)guard(ui,draw)});
 }
 function homeSummary(){try{if(!api.owner)return "";const x=read();if(!x.events.length)return "Настрой задачи и начни вести температурный журнал"+(api.isContract?"":" · локально");const s=core.summary(x.events,today());return "Сегодня: "+s.due+" · просрочено: "+s.overdue+" · выполнено: "+s.done+" · отклонений температуры: "+s.deviations+(api.isContract?" · в очереди "+x.pending.length:" · локальный журнал")}catch{return "Проверь локальный журнал"}}
-root.CREWSTOCK_WORK={openTasks,openTemperature,openHandover,homeSummary,sync};
+root.CREWSTOCK_WORK={openTasks,openTemperature,openHandover,homeSummary,sync,record:append,buildHandover:handover};
 root.addEventListener("online",()=>{void sync()});doc.addEventListener("visibilitychange",()=>{if(doc.visibilityState==="visible")void sync()});
 })(typeof window!=="undefined"?window:null);

@@ -33,7 +33,7 @@ begin
   if new.kind='retire' and length(btrim(coalesce(p->>'note','')))=0 then raise exception 'Укажи причину отключения задачи';end if;
  elsif new.kind='temperature' then
   v:=(p->>'value')::numeric;lo:=(p->>'min')::numeric;hi:=(p->>'max')::numeric;
-  if length(btrim(coalesce(p->>'place',''))) not between 1 and 120 or v is null or not(v between -100 and 100) or lo is null or hi is null or not(lo between -100 and 100 and hi between -100 and 100 and lo<=hi) or length(coalesce(p->>'action',''))>2000 then raise exception 'Проверь температуру и установленные пределы';end if;
+  if length(btrim(coalesce(p->>'place',''))) not between 1 and 120 or v is null or not(v between -100 and 100) or lo is null or hi is null or not(lo between -100 and 100 and hi between -100 and 100 and lo<=hi) or length(coalesce(p->>'action',''))>2000 or coalesce(p->>'measured_time','') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' then raise exception 'Проверь температуру и установленные пределы';end if;
   if (v<lo or v>hi) and length(btrim(coalesce(p->>'action','')))=0 then raise exception 'Укажи корректирующее действие при отклонении';end if;
  elsif new.kind='note' then
   if length(btrim(coalesce(p->>'note',''))) not between 1 and 2000 then raise exception 'Укажи текст передачи дел';end if;

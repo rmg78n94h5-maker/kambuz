@@ -10,7 +10,7 @@ const num=s=>{const x=clean(s).replace(",",".");return /^[+-]?\d+(?:\.\d+)?$/.te
 function validate(kind,p,date){
  if(!validDate(date))throw Error("Укажи корректную судовую дату");
  if(kind==="task"){const title=clean(p.title),place=clean(p.place),n=num(p.interval_days);if(!title||title.length>200||!place||place.length>120||!Object.hasOwn(categories,p.category)||!Number.isInteger(n)||n<1||n>365)throw Error("Укажи название, помещение, категорию и интервал от 1 до 365 дней");return {title,place,category:p.category,interval_days:n}}
- if(kind==="temperature"){const place=clean(p.place),value=num(p.value),min=num(p.min),max=num(p.max),action=clean(p.action);if(!place||place.length>120||![value,min,max].every(x=>Number.isFinite(x)&&x>=-100&&x<=100)||min>max||action.length>2000)throw Error("Проверь помещение, замер и пределы");if((value<min||value>max)&&!action)throw Error("При отклонении укажи принятое действие");return {place,value,min,max,action}}
+ if(kind==="temperature"){const place=clean(p.place),value=num(p.value),min=num(p.min),max=num(p.max),action=clean(p.action),measured_time=clean(p.measured_time);if(!place||place.length>120||![value,min,max].every(x=>Number.isFinite(x)&&x>=-100&&x<=100)||min>max||action.length>2000||!/^([01]\d|2[0-3]):[0-5]\d$/.test(measured_time))throw Error("Проверь помещение, замер и пределы");if((value<min||value>max)&&!action)throw Error("При отклонении укажи принятое действие");return {place,value,min,max,action,measured_time}}
  const note=clean(p.note);if(!["done","retire","note"].includes(kind)||note.length>2000||kind!=="done"&&!note)throw Error("Укажи примечание / причину (до 2000 символов)");return {note};
 }
 function schedule(events,today){
