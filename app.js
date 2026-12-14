@@ -794,7 +794,7 @@
   function openBasket(type){
     state.basket={type,lines:[]};
     const title=type==="consumption"?"Быстрый расход":"Массовое поступление";
-    const el=modal(title,`<div class="basket-tools"><div class="search basket-search"><input id="basket-search" placeholder="Название товара"></div><div id="basket-results" class="search-results"></div></div><div id="basket-lines"></div><div class="basket-footer"><div><small>Позиций</small><b id="basket-count">0</b></div><button class="primary" id="basket-save" disabled>${type==="consumption"?"Списать всё":"Принять всё"}</button></div>`,true);
+    const el=modal(title,`<div class="basket-tools"><div class="search basket-search"><input id="basket-search" placeholder="Название товара"></div><div id="basket-results" class="search-results"></div></div><div id="basket-lines"></div><div class="basket-footer"><div><small>Позиций</small><b id="basket-count">0</b><small id="basket-cost"></small></div><button class="primary" id="basket-save" disabled>${type==="consumption"?"Списать всё":"Принять всё"}</button></div>`,true);
     const input=el.querySelector("#basket-search"),results=el.querySelector("#basket-results");
     const drawResults=()=>{const q=input.value.trim().toLowerCase();if(!q){results.innerHTML="";return}const list=state.items.filter(i=>itemLabel(i).toLowerCase().includes(q)).slice(0,8);results.innerHTML=list.map(i=>`<button data-add="${i.id}"><span>${esc(itemLabel(i))}</span><b>${fmt(i.qty)} ${esc(i.unit)}</b></button>`).join("")||'<div class="empty small">Не найдено</div>';results.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{addBasketLine(b.dataset.add);input.value="";results.innerHTML="";drawBasket(el)})};
     input.oninput=drawResults;
@@ -808,6 +808,7 @@
     box.querySelectorAll("[data-plus]").forEach(b=>b.onclick=()=>{state.basket.lines[+b.dataset.plus].quantity=Number(state.basket.lines[+b.dataset.plus].quantity)+1;drawBasket(el)});
     box.querySelectorAll("[data-qty]").forEach(inp=>inp.onchange=()=>{state.basket.lines[+inp.dataset.qty].quantity=Math.max(.001,Number(inp.value)||1);drawBasket(el)});
     box.querySelectorAll("[data-remove]").forEach(b=>b.onclick=()=>{state.basket.lines.splice(+b.dataset.remove,1);drawBasket(el)});
+    if(state.basket.type==="consumption"){const quotes=state.basket.lines.map(l=>window.CREWSTOCK_COST.quote(state.items.find(i=>i.id===l.item_id),l.quantity,now()));const known=quotes.filter(q=>q.cost_total_rub!=null);el.querySelector("#basket-cost").textContent=!quotes.length?"":!known.length?"Нет цены":(known.reduce((s,q)=>s+Math.round(q.cost_total_rub*100),0)/100).toLocaleString("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2})+" ₽"+(known.length<quotes.length?" + ?":"")+" · локально"}
     el.querySelector("#basket-count").textContent=state.basket.lines.length;el.querySelector("#basket-save").disabled=!state.basket.lines.length;
   }
   async function commitBasket(el){

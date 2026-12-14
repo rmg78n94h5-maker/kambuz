@@ -66,6 +66,7 @@
         if(card.querySelector('span')?.textContent.trim()!=='Расход сегодня')return;
         const value=card.querySelector('strong');
         if(value&&value.textContent!==next)value.textContent=next;
+        value?.setAttribute('title','* — локальная стоимость до сверки с сервером; + ? — есть позиции без цены');
       });
     }
     let queued=false;
