@@ -17,7 +17,7 @@ function inspect(store){
  const raw={},data={},issues=[];
  for(const k of KEYS){raw[k]=store.getItem(k);try{data[k]=parse(k,raw[k])}catch(e){issues.push({key:k,message:e.message});data[k]=null}}
  if(raw[KEYS[0]]===null&&(data[KEYS[1]]?.length||data[KEYS[2]]?.length))issues.push({key:KEYS[0],message:"Нет снимка склада"});
- if(raw[KEYS[2]]===null&&data[KEYS[1]]?.some(o=>o.pending))issues.push({key:KEYS[2],message:"Нет очереди, но есть неотправленные операции"});
+ if(data[KEYS[1]]?.some(o=>o.pending)&&!data[KEYS[2]]?.length)issues.push({key:KEYS[2],message:"Очередь пуста или отсутствует, но есть неподтверждённые операции"});
  return {raw,data,issues,blocked:issues.length>0};
 }
 function checksum(b){const {checksum,...body}=b;const s=JSON.stringify(body);let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return "fnv1a32:"+ (h>>>0).toString(16).padStart(8,"0")}

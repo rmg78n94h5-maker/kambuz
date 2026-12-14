@@ -40,10 +40,13 @@ function open(){
    // Keep the quarantined data inside the contract as well as in the exported file.
    const archive={...bundle(),server_review:core.review(unique,ops,deleted)};
    const archiveKey="kambuz_recovery_archive_v514";
-   if(original.getItem(archiveKey)!==null)throw Error("Уже есть аварийный архив. Сохрани его отдельно перед повторным восстановлением.");
+   const prior=original.getItem(archiveKey);
+   if(prior!==null){let same=false;try{const p=JSON.parse(prior);same=p.owner===api.owner&&p.contract===api.active.id&&JSON.stringify(p.raw)===JSON.stringify(result.raw)&&JSON.stringify(p.backup_queue)===JSON.stringify(backup)}catch{}
+    if(!same){download({format:"crewstock-prior-emergency",raw_archive:prior},"crewstock-prior-emergency.json");if(!root.confirm("Предыдущий аварийный архив выгружен. Убедись, что он сохранён вне приложения. Заменить локальный архив?"))return}
+   }
    original.setItem(archiveKey,JSON.stringify(archive));
    core.replaceSnapshot(original,result.raw,items,ops);
-   original.removeItem("kambuz_last_clean_sync");root.location.reload();
+   original.removeItem("kambuz_last_clean_sync");original.removeItem("kambuz_last_sync");root.location.reload();
   }catch(e){status.textContent=e.message||"Восстановление не выполнено"}finally{busy=false}
  });
  el.append(status,node("p","Без интернета восстановление склада не выполняется. Можно сохранить аварийный файл и закрыть приложение."));

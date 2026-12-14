@@ -116,8 +116,7 @@
     repairKnownUnits();
   }
   function saveLocal(){
-    window.KAMBUZ_CONTRACTS.storage.setItem(STORAGE.items,JSON.stringify(state.items));
-    window.KAMBUZ_CONTRACTS.storage.setItem(STORAGE.ops,JSON.stringify(state.ops));
+    window.CREWSTOCK_RECOVERY_CORE.writeBatch(window.KAMBUZ_CONTRACTS.storage,{[STORAGE.items]:JSON.stringify(state.items),[STORAGE.ops]:JSON.stringify(state.ops)});
   }
   function getQueue(){
     const raw=safeParse(STORAGE.queue,[]);
