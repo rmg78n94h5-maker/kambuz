@@ -1,5 +1,5 @@
 (() => {
-  const APP_VERSION = "5.1.1-beta.1";
+  const APP_VERSION = "5.1.2-beta.1";
   const CATEGORIES = ["Химия","Хозтовары","Посуда","Инвентарь","Продукты"];
   const UNITS = ["шт.","бут.","упак.","рулон","пачка","кг","г","л","мл","компл."];
   const WRITE_OFF_REASONS = ["Брак","Повреждение","Протечка","Разбилось","Просрочено","Потеряно","Выброшено","Ошибка поставки","Другое"];
@@ -98,7 +98,7 @@
     try{
       state.sync="🟡 Подключение…";state.syncError=null;render();
       if(!await ensureCloud()){updateSyncLabel();return}
-      await syncPending();
+      await syncPending(false);
       if(!await loadCloudSilent()){updateSyncLabel();return}
       state.lastSync=now(); window.KAMBUZ_CONTRACTS.storage.setItem("kambuz_last_sync",state.lastSync);
       const remaining=getQueue();
@@ -136,12 +136,12 @@
   function applyPendingOverlay(cloudItems,queue=getQueue()){
     const localMap=new Map((state.items||[]).map(i=>[i.id,{...i}]));
     const map=new Map((cloudItems||[]).map(i=>[i.id,{...i}]));
+    const cloudIds=new Set(map.keys());
     for(const [id,item] of localMap){if(!map.has(id))map.set(id,{...item})}
     for(const task of queue){
       if(task.kind!=="operation")continue;
       const item=map.get(task.item_id);if(!item)continue;
-      const cloudItem=(cloudItems||[]).find(i=>i.id===task.item_id);
-      if(cloudItem){
+      if(cloudIds.has(task.item_id)){
         const current=Number(item.qty||0);
         if(task.type==="receipt")item.qty=current+Number(task.quantity||0);
         else if(task.type==="adjustment")item.qty=Number(task.target_qty??task.new_qty??current);
@@ -194,7 +194,7 @@
     if(!queue.length){state.lastSync=now();window.KAMBUZ_CONTRACTS.storage.setItem("kambuz_last_clean_sync",state.lastSync)}
     render();return true;
   }
-  async function syncPending(){
+  async function syncPending(refresh=true){
     if(!cloudEnabled||!navigator.onLine||state.syncing)return;
     const initial=getQueue();
     if(!initial.length){state.syncError=null;return}
@@ -233,15 +233,15 @@
           errors.push((task.item_name||"Товар")+": "+(e?.message||"ошибка"));
         }
       }
-      if(navigator.onLine)await loadCloudSilent();
+      if(refresh&&navigator.onLine)await loadCloudSilent();
       state.syncError=errors.length?errors.join("; "):null;
-      if(!getQueue().length&&!state.syncError&&navigator.onLine){state.lastSync=now();window.KAMBUZ_CONTRACTS.storage.setItem("kambuz_last_sync",state.lastSync)}
+      if(refresh&&!getQueue().length&&!state.syncError&&navigator.onLine){state.lastSync=now();window.KAMBUZ_CONTRACTS.storage.setItem("kambuz_last_sync",state.lastSync)}
     }finally{state.syncing=false;updateSyncLabel()}
   }
   function toast(msg){const t=$("#toast");if(!t)return;t.textContent=msg;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2400)}
   function syncClass(){return state.sync.includes("Синхронизировано")?"ok":state.sync.includes("Ошибка")?"bad":state.sync.includes("Ожидает")?"wait":"offline"}
   function syncIcon(){const c=syncClass();return c==="ok"?"✓":c==="wait"?"◷":c==="bad"?"!":"↯"}
-  function syncShort(){const c=syncClass(),n=getQueue().length;return state.sync.includes("Подключение")||state.sync.includes("Синхронизация")?"Связь…":c==="ok"?"Онлайн":c==="wait"?`Ожидает${n?` (${n})`:""}`:c==="bad"?"Ошибка":"Офлайн"}
+  function syncShort(){const c=syncClass(),n=getQueue().length;return c!=="bad"&&(state.sync.includes("Подключение")||state.sync.includes("Синхронизация"))?"Связь…":c==="ok"?"Онлайн":c==="wait"?`Ожидает${n?` (${n})`:""}`:c==="bad"?"Ошибка":"Офлайн"}
   function itemLabel(i){return [i.brand,i.name].filter(Boolean).join(" ").replace(/\s+/g," ").trim()||"Без названия"}
   function packLabel(i){const v=i.volume??i.weight;return v?`${fmt(v)} ${esc(i.package_unit||"")}`:""}
   function normalizedUnit(v){return String(v||"").toLowerCase().trim().replace(/\.$/,"")}
@@ -683,7 +683,7 @@
     const clean=window.KAMBUZ_CONTRACTS.storage.getItem("kambuz_last_clean_sync");const last=clean?new Date(clean).toLocaleString("ru-RU"):"не подтверждена в версии 4.1";
     const rows=queue.map(o=>{const isItem=o.kind==="item_upsert",isDelete=o.kind==="operation_delete";const bad=o.status==="error";const descr=isItem?"Создание/обновление товара":isDelete?`Удаление расхода · возврат ${fmt(o.quantity)} ${esc(o.unit||"")}`:`${esc(labelType(o.type))} · ${fmt(o.quantity)} ${esc(o.unit||"")}`;return `<div class="sync-queue-row ${bad?"queue-error":""}"><div><b>${esc(o.item_name||"Товар")}</b><small>${descr}${bad?` · ${esc(o.error||"Ошибка")}`:""}</small></div><span>${bad?"!":"◷"}</span></div>`}).join("");
     const el=modal("Синхронизация",`<div class="sync-panel-state ${syncClass()}"><b>${esc(state.sync)}</b><small>${state.syncError?esc(state.syncError):`Последняя полная синхронизация: ${esc(last)}`}</small></div><div class="compact-title"><b>В очереди: ${queue.length}</b></div><div class="sync-queue">${rows||'<div class="empty small">Очередь пуста</div>'}</div><button class="primary full" id="sync-now" ${!navigator.onLine?'disabled':''}>Синхронизировать сейчас</button>`);
-    el.querySelector("#sync-now").onclick=async()=>{state.syncError=null;updateSyncLabel();try{if(!await ensureCloud())throw Error("Нет соединения");await syncPending();if(!await loadCloudSilent())throw Error("Связь потеряна");el.remove();toast(getQueue().length?"Есть неотправленные задачи — проверь очередь":"Синхронизация завершена")}catch(e){console.error(e);render();el.remove();syncPanel()}};
+    el.querySelector("#sync-now").onclick=async()=>{state.syncError=null;updateSyncLabel();try{if(!await ensureCloud())throw Error("Нет соединения");await syncPending(false);if(!await loadCloudSilent())throw Error("Связь потеряна");el.remove();toast(getQueue().length?"Есть неотправленные задачи — проверь очередь":"Синхронизация завершена")}catch(e){console.error(e);render();el.remove();syncPanel()}};
   }
 
   function modal(title,body,wide=false){
