@@ -1,0 +1,6 @@
+# CrewStock 5.1 beta 1
+- Compact Home: search, four actual stock/cost figures, six section tiles, up to four configurable shortcuts, and compact stock/work/asset/sync attention rows.
+- Five fixed bottom tabs: Home, Stock, Supply, Work, More. Stock opens existing list, with stock actions and history available within it. Supply/Work and additional Finance, Assets and Management branches expose the existing modules, rather than duplicate massive dashboard buttons. Back navigation remembers the source page; top-level tab selection resets the trail.
+- Previous separate food cost tab is disabled only for the new navigation shell; Finance opens the same food-cost module. Existing receipt JSON, classifier, duplicate cleanup, bulk writeoff, stock reports, contract management and backup are reachable via explicit actions. No changes to their operational logic.
+- Favorites are account/contract-tagged local preferences, included in backup. Default receipt/consumption/inventory; max four. No database migration or changes to stock, history or prices.
+- Local PWA cache includes the new CSS/registry. Tests: node navigation-core.test.cjs and existing regression suites. Simulated DOM navigation, actual stock filtering and legacy action routing checked. iPhone/browser visual review still required.

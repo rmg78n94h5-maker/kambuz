@@ -323,9 +323,16 @@
     if(!old.includes(id)&&old.length>=4){toast("До четырёх быстрых действий");return}
     try{api.storage.setItem(navKey,JSON.stringify({owner:api.owner,contract:api.active.id,actions:old.includes(id)?old.filter(x=>x!==id):[...old,id]}));render()}catch(e){toast("Не удалось сохранить настройки")}
   }
-  function route(tab){
+  const navTrail=[];
+  function route(tab,top=false){
     if(!["home","stock","history","more","favorites",...Object.keys(navTree.sections)].includes(tab))return;
+    if(top)navTrail.length=0;
+    else if(state.tab!==tab){navTrail.push(state.tab);if(navTrail.length>20)navTrail.shift()}
     state.tab=tab;render();window.scrollTo?.(0,0);
+  }
+  function navBack(fallback){
+    const target=navTrail.pop()||fallback||"home";
+    state.tab=target;render();window.scrollTo?.(0,0);
   }
   function csIcon(kind){
     const paths={
@@ -352,7 +359,7 @@
   function navAttr(id){return id.startsWith("tab:")?'data-tab="'+esc(id.slice(4))+'"':'data-action="'+esc(id)+'"'}
   function csRow(row){const [id,title,sub,icon]=row;return '<button type="button" class="cs51-row" '+navAttr(id)+'><span class="cs51-icon">'+csIcon(icon)+'</span><span class="cs51-row-copy"><b>'+esc(title)+'</b><small>'+esc(sub)+'</small></span><i aria-hidden="true">›</i></button>'}
   function csTile(row){const [id,title,sub,icon]=row;return '<button type="button" class="cs51-tile" '+navAttr(id.startsWith("action:")?id.slice(7):"tab:"+id)+'><span class="cs51-icon">'+csIcon(icon)+'</span><b>'+esc(title)+'</b><small>'+esc(sub)+'</small><i aria-hidden="true">›</i></button>'}
-  function csHeading(title,desc,back){return '<div class="cs51-heading">'+(back?'<button type="button" class="cs51-back" data-tab="'+esc(back)+'" aria-label="Назад">‹ Назад</button>':'')+'<h2>'+esc(title)+'</h2><p>'+esc(desc)+'</p></div>'}
+  function csHeading(title,desc,back){return '<div class="cs51-heading">'+(back?'<button type="button" class="cs51-back" data-action="cs51-back-'+esc(back)+'" aria-label="Назад">‹ Назад</button>':'')+'<h2>'+esc(title)+'</h2><p>'+esc(desc)+'</p></div>'}
   function branchView(tab){
     const b=navTree.sections[tab];
     return csHeading(b.title,b.desc,b.parent)+b.groups.map(([title,rows])=>'<section class="cs51-branch"><h3>'+esc(title)+'</h3><div class="cs51-list">'+rows.map(csRow).join("")+'</div></section>').join("");
@@ -492,7 +499,7 @@
         ${canDelete?`<button class="history-delete" type="button" data-op-delete="${o.id}">Удалить</button>`:""}
       </div>`;
     }).join("");
-    return `<button class="cs51-back" data-tab="stocktools">‹ Склад</button><div class="page-head maritime-page-head"><div><div class="eyebrow">Журнал</div><h2>История операций</h2><p>Сегодня ${todayCount} · в очереди ${pendingCount}</p></div></div>
+    return `<button class="cs51-back" data-action="cs51-back-stocktools">‹ Склад</button><div class="page-head maritime-page-head"><div><div class="eyebrow">Журнал</div><h2>История операций</h2><p>Сегодня ${todayCount} · в очереди ${pendingCount}</p></div></div>
       <div class="history-summary">
         <div><small>Всего операций</small><b>${state.ops.length}</b></div>
         <div><small>Сегодня</small><b>${todayCount}</b></div>
@@ -506,7 +513,7 @@
   }
 
   function bind(){
-    document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>route(b.dataset.tab));
+    document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>route(b.dataset.tab,!!b.closest?.(".bottom-nav")));
     document.querySelectorAll("[data-action]").forEach(b=>b.onclick=()=>handle(b.dataset.action));
     document.querySelectorAll("[data-op-delete]").forEach(b=>b.onclick=e=>{e.stopPropagation();deleteOperation(b.dataset.opDelete)});
     document.querySelectorAll("[data-category]").forEach(b=>b.onclick=()=>{state.category=b.dataset.category;render()});
@@ -524,7 +531,8 @@
     const hs=$("#home-search");if(hs){const go=()=>{const q=hs.value.trim();if(!q)return;state.query=q;state.category="Все";state.stockFilters=defaultStockFilters();saveStockFilters();route("stock")};hs.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();go()}}}
   }
   function handle(a){
-    if(a.startsWith("cs51-fav-"))toggleFavorite(a.slice("cs51-fav-".length));
+    if(a.startsWith("cs51-back-"))navBack(a.slice("cs51-back-".length));
+    else if(a.startsWith("cs51-fav-"))toggleFavorite(a.slice("cs51-fav-".length));
     else if(a==="cs51-low"){state.category="Все";state.query="";state.stockFilters={...defaultStockFilters(),stockMode:"low"};saveStockFilters();route("stock")}
     else if(a==="food-cost"){if(window.KAMBUZ_FOOD_COST?.open)window.KAMBUZ_FOOD_COST.open();else toast("Модуль загружается")}
     else if(a==="contracts")window.KAMBUZ_CONTRACTS.open?.();

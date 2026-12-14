@@ -1,0 +1,14 @@
+const assert=require("node:assert/strict"),n=require("./navigation-core.js");
+assert.equal(n.tiles.length,6);
+assert.equal(Object.keys(n.sections).length,6);
+assert.deepEqual(n.favoriteList(null),["receipt","consumption","inventory"]);
+assert.deepEqual(n.favoriteList([]),[]);
+assert.deepEqual(n.favoriteList(["invalid","receipt","receipt","cs45-tasks","food-cost","cs43-issue","cs44-loans"]),["receipt","cs45-tasks","food-cost","cs43-issue"]);
+assert.equal(n.activeTab("history"),"stock");
+assert.equal(n.activeTab("finance"),"more");
+assert.equal(n.activeTab("supply"),"supply");
+assert.equal(n.parent("favorites"),"manage");
+assert.equal(n.favorites.every(x=>!!n.getRow(x)),true);
+const actions=new Set(Object.values(n.sections).flatMap(s=>s.groups.flatMap(([,rs])=>rs.map(r=>r[0]))));
+for(const a of ["food-cost","bulk-writeoff","receipt-json","classify","duplicates","cs41-backup","cs44-lots","cs45-handover","cs50-assistant","tab:history"])assert.equal(actions.has(a),true);
+console.log("Navigation registry, retained actions and favorites tests passed");
