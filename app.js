@@ -1,5 +1,5 @@
 (() => {
-  const APP_VERSION = "5.0.0-beta.1";
+  const APP_VERSION = "5.1.0-beta.1";
   const CATEGORIES = ["Химия","Хозтовары","Посуда","Инвентарь","Продукты"];
   const UNITS = ["шт.","бут.","упак.","рулон","пачка","кг","г","л","мл","компл."];
   const WRITE_OFF_REASONS = ["Брак","Повреждение","Протечка","Разбилось","Просрочено","Потеряно","Выброшено","Ошибка поставки","Другое"];
@@ -313,6 +313,54 @@
     return null;
   }
 
+  const navTree=window.CREWSTOCK_NAV,navKey="kambuz_nav_favorites_v51";
+  function favorites(){
+    try{const x=JSON.parse(window.KAMBUZ_CONTRACTS.storage.getItem(navKey)||"null"),api=window.KAMBUZ_CONTRACTS;return navTree.favoriteList(x?.owner===api.owner&&x?.contract===api.active.id?x.actions:null)}catch{return navTree.defaults.slice()}
+  }
+  function toggleFavorite(id){
+    if(!navTree.favorites.includes(id))return;
+    const api=window.KAMBUZ_CONTRACTS,old=favorites();
+    if(!old.includes(id)&&old.length>=4){toast("До четырёх быстрых действий");return}
+    try{api.storage.setItem(navKey,JSON.stringify({owner:api.owner,contract:api.active.id,actions:old.includes(id)?old.filter(x=>x!==id):[...old,id]}));render()}catch(e){toast("Не удалось сохранить настройки")}
+  }
+  function route(tab){
+    if(!["home","stock","history","more","favorites",...Object.keys(navTree.sections)].includes(tab))return;
+    state.tab=tab;render();window.scrollTo?.(0,0);
+  }
+  function csIcon(kind){
+    const paths={
+      stock:'<path d="m3 7 9-4 9 4-9 4zM3 7v10l9 4 9-4V7M12 11v10"/>',
+      truck:'<path d="M3 5h12v12H3zM15 9h4l3 4v4h-7"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
+      check:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2M8 13l3 3 5-6"/>',
+      money:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M16 15h2"/>',
+      wrench:'<path d="M21 5a6 6 0 0 1-8 8L6 20l-3-3 7-7a6 6 0 0 1 8-8l-4 4 4 4z"/>',
+      spark:'<path d="m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5z"/>',
+      clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/>',
+      file:'<path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6"/>',
+      history:'<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4M16 3v4M8 11h8M8 15h5"/>',
+      plus:'<path d="M12 5v14M5 12h14"/>',minus:'<path d="M5 12h14"/>',
+      link:'<path d="m10 13 4-4M8 15l-1 1a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0M13 18a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-1 1" transform="translate(0 1) scale(.92)"/>',
+      chart:'<path d="M4 3v17h17M8 15l5-6 4 3 4-7"/>',
+      thermo:'<path d="M10 14V5a2 2 0 0 1 4 0v9a5 5 0 1 1-4 0zM12 9v8"/>',
+      ship:'<path d="M5 12V6h14v6M9 6V3h6v3M2 14l10-4 10 4-4 6H6z"/>',
+      user:'<circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
+      sync:'<path d="M20 8a8 8 0 0 0-14-2L3 9m0-5v5h5M4 16a8 8 0 0 0 14 2l3-3m0 5v-5h-5"/>',
+      star:'<path d="m12 3 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/>'
+    };
+    return '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+(paths[kind]||paths.file)+'</svg>';
+  }
+  function navAttr(id){return id.startsWith("tab:")?'data-tab="'+esc(id.slice(4))+'"':'data-action="'+esc(id)+'"'}
+  function csRow(row){const [id,title,sub,icon]=row;return '<button type="button" class="cs51-row" '+navAttr(id)+'><span class="cs51-icon">'+csIcon(icon)+'</span><span class="cs51-row-copy"><b>'+esc(title)+'</b><small>'+esc(sub)+'</small></span><i aria-hidden="true">›</i></button>'}
+  function csTile(row){const [id,title,sub,icon]=row;return '<button type="button" class="cs51-tile" '+navAttr(id.startsWith("action:")?id.slice(7):"tab:"+id)+'><span class="cs51-icon">'+csIcon(icon)+'</span><b>'+esc(title)+'</b><small>'+esc(sub)+'</small><i aria-hidden="true">›</i></button>'}
+  function csHeading(title,desc,back){return '<div class="cs51-heading">'+(back?'<button type="button" class="cs51-back" data-tab="'+esc(back)+'" aria-label="Назад">‹ Назад</button>':'')+'<h2>'+esc(title)+'</h2><p>'+esc(desc)+'</p></div>'}
+  function branchView(tab){
+    const b=navTree.sections[tab];
+    return csHeading(b.title,b.desc,b.parent)+b.groups.map(([title,rows])=>'<section class="cs51-branch"><h3>'+esc(title)+'</h3><div class="cs51-list">'+rows.map(csRow).join("")+'</div></section>').join("");
+  }
+  function favoriteView(){
+    const selected=favorites();
+    return csHeading("Быстрые действия","Выбери до четырёх функций для главной · "+selected.length+"/4","manage")+'<div class="cs51-list">'+navTree.favorites.map(id=>{const r=navTree.getRow(id),on=selected.includes(id);return '<button type="button" class="cs51-row" data-action="cs51-fav-'+esc(id)+'" aria-pressed="'+on+'"><span class="cs51-icon">'+csIcon(r[3])+'</span><span class="cs51-row-copy"><b>'+esc(r[1])+'</b><small>'+esc(r[2])+'</small></span><span class="cs51-fav-check">'+(on?"✓":"＋")+'</span></button>'}).join("")+'</div><button class="secondary full" data-tab="home">Готово</button>';
+  }
   function shell(content){
     return `<div class="app-shell">
       <header class="topbar"><div class="brand"><div class="logo" style="padding:0;overflow:hidden;background:transparent"><img src="icons/crewstock-192.png" alt="" width="44" height="44" style="width:100%;height:100%;object-fit:contain;display:block;border-radius:inherit" /></div><div><div class="brand-title-row"><h1>CrewStock</h1><span class="app-version">v${APP_VERSION}</span></div><button type="button" class="subtitle" data-contract-manager style="border:0;background:transparent;color:inherit;padding:0;text-align:left">${esc(window.KAMBUZ_CONTRACTS.active.id==="legacy"?"Суда и контракты":cfg.PROJECT_NAME)} ▾</button></div></div><div class="top-actions"><button class="sync-indicator ${syncClass()}" data-action="sync-panel" aria-label="${esc(state.sync)}" title="${esc(state.sync)}"><span class="sync-glyph">${syncIcon()}</span><span class="sync-mini-label">${esc(syncShort())}</span></button><button class="icon-btn" data-action="profile">👤</button></div></header>
@@ -320,7 +368,7 @@
       ${content}
       ${state.tab==="stock"?'<button class="fab" data-action="add-item">＋</button>':''}
     </div>
-    <nav class="bottom-nav">${navBtn("home","Главная")}${navBtn("stock","Склад")}${navBtn("history","История")}${navBtn("more","Ещё")}</nav>`;
+    <nav class="bottom-nav" data-cs51-nav>${navBtn("home","Главная")}${navBtn("stock","Склад")}${navBtn("supply","Снабжение")}${navBtn("work","Работа")}${navBtn("more","Ещё")}</nav>`;
   }
   function navIcon(tab){
     const icons={
@@ -329,78 +377,31 @@
       history:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v16H4z"/><path d="M8 3v4M16 3v4M8 11h8M8 15h5"/></svg>',
       more:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>'
     };
-    return icons[tab]||icons.more;
+    return icons[tab]||(tab==="supply"?csIcon("truck"):tab==="work"?csIcon("check"):icons.more);
   }
-  function navBtn(tab,label){return `<button class="nav-btn ${state.tab===tab?"active":""}" data-tab="${tab}"><span class="nav-icon">${navIcon(tab)}</span><em>${label}</em></button>`}
+  function navBtn(tab,label){return `<button class="nav-btn ${navTree.activeTab(state.tab)===tab?"active":""}" data-tab="${tab}"><span class="nav-icon">${navIcon(tab)}</span><em>${label}</em></button>`}
   function render(){
     const root=$("#app");
-    const views={home,stock,history,more};
+    const views={home,stock,history,more,favorites:favoriteView,...Object.fromEntries(Object.keys(navTree.sections).map(t=>[t,()=>branchView(t)]))};
     root.innerHTML=shell((views[state.tab]||home)()); bind();
   }
 
   function home(){
-    const lowItems=state.items.filter(i=>Number(i.qty)<=Number(i.min_qty||0));
-    const low=lowItems.length;
-    const today=localDateKey();
-    const q=getQueue();
-    const deleted=new Set(q.filter(o=>o.kind==="operation_delete").map(o=>o.operation_id));
+    const q=getQueue(),deleted=new Set(q.filter(o=>o.kind==="operation_delete").map(o=>o.operation_id)),today=localDateKey();
     const d=window.CREWSTOCK_41.dashboard(state.items,state.ops.filter(o=>!deleted.has(o.id)),today,localDateKey);
-    const cleanSync=window.KAMBUZ_CONTRACTS.storage.getItem("kambuz_last_clean_sync");
-    const syncText=cleanSync?new Date(cleanSync).toLocaleString("ru-RU"):"Пока не подтверждена в версии 4.1";
+    const low=state.items.filter(i=>Number(i.qty)<=Number(i.min_qty||0)).length;
+    const zero=state.items.filter(i=>Number(i.qty)<=0).length;
     const money=n=>Number(n).toLocaleString("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2})+" ₽";
-    const recent=state.ops.slice(0,4).map(o=>{
-      const i=state.items.find(x=>x.id===o.item_id);
-      return `<div class="home-move"><span class="home-move-badge ${o.type}">${sign(o.type)}</span><span><b>${esc(i?itemLabel(i):(o.item_name||"Товар"))}</b><small>${labelType(o.type)} · ${new Date(o.created_at).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}</small></span><strong>${sign(o.type)}${fmt(o.quantity)} ${esc(o.unit||i?.unit||"")}</strong></div>`;
-    }).join("");
-
-    return `<section class="home-hero-card">
-      <div class="home-hero-copy">
-        <div class="eyebrow">Судовой склад</div>
-        <h2>CrewStock под контролем</h2>
-        <p>Остатки, приход, расход и инвентаризация — без лишней беготни.</p>
-      </div>
-      <div class="home-hero-mark" aria-hidden="true">⚓</div>
-    </section>
-
-    <div class="home-search">
-      <span>⌕</span>
-      <input id="home-search" placeholder="Найти товар" autocomplete="off">
-    </div>
-
-    <div class="home-primary-actions">
-      <button class="home-action receipt" data-action="receipt"><span>＋</span><b>Приход</b><small>Принять поставку</small></button>
-      <button class="home-action consumption" data-action="consumption"><span>−</span><b>Расход</b><small>Выдать запасы</small></button>
-      <button class="home-action inventory" data-action="inventory"><span>✓</span><b>Инвентаризация</b><small>Сверить остатки</small></button>
-    </div>
-
-    <div class="home-section-head"><div><span>Текущий контракт</span><h3>Запасы по разделам</h3></div></div>
-    <div class="cs41-groups">
-      ${d.groups.map((g,i)=>`<button class="cs41-group" data-action="cs41-category-${i}"><small>${esc(g.cat==="Хозтовары"?"Расходники / хозтовары":g.cat)}</small><b>${g.total}</b><span>В наличии: ${g.available} · ноль: ${g.zero}${g.low?" · минимум: "+g.low:""}</span></button>`).join("")}
-    </div>
-    <div class="home-stats">${stat(money(d.cost.food),"Провизия · сегодня")}${stat(money(d.cost.stores),"Хозснабжение · сегодня")}</div>
-    ${d.cost.missing||d.cost.unknown?`<p class="cs41-note">Расход по известным ценам. Без цены: ${d.cost.missing}; без карточки: ${d.cost.unknown}.</p>`:""}
-    <div class="cs41-panel">
-      <b>${q.length?"Неотправленные задачи: "+q.length:"Очередь синхронизации пуста"}</b>
-      <small>Последняя подтверждённая полная синхронизация: ${esc(syncText)}</small>
-      <div class="cs41-buttons"><button class="secondary compact" data-action="sync-panel">Проверить синхронизацию</button><button class="secondary compact" data-action="cs41-backup">Резервная копия</button></div>
-    </div>
-    <div class="cs41-panel"><b>✦ CrewStock Assistant</b><small>Остатки, прогноз, закупки, расходы и рабочие задачи · офлайн</small><button class="primary full" data-action="cs50-assistant">Спросить помощника</button></div>
-    <div class="cs41-panel"><b>Рабочий день мессмана</b><small>${esc(window.CREWSTOCK_WORK?.homeSummary()||"Графики уборок, санитарная обработка, бельё и замеры")}</small><button class="primary full" data-action="cs45-tasks">Мой чек-лист</button><div class="cs41-buttons"><button class="secondary compact" data-action="cs45-temperature">Температуры</button><button class="secondary compact" data-action="cs45-sanitation">Санитарный журнал</button><button class="secondary compact" data-action="cs45-linen">Смена белья</button><button class="secondary compact" data-action="cs45-handover">Передача дел</button></div></div>
-    <div class="cs41-panel"><b>Партии и имущество</b><small>Сроки годности, состояние оборудования, возвратный инвентарь</small>${window.CREWSTOCK_ASSETS?.homeSummary(state.items)?`<small>${esc(window.CREWSTOCK_ASSETS.homeSummary(state.items))}</small>`:""}<div class="cs41-buttons"><button class="secondary compact" data-action="cs44-lots">Сроки годности</button><button class="secondary compact" data-action="cs44-assets">Оборудование</button><button class="primary compact" data-action="cs44-loans">Выдача / возврат белья</button></div></div>
-    <div class="cs41-panel"><b>Хозяйственное снабжение</b><small>Химия, расходники, посуда и инвентарь</small><button class="primary full" data-action="cs43-issue">Выдача по каютам</button><div class="cs41-buttons"><button class="secondary compact" data-action="cs43-forecast">Заявка IMPA</button><button class="secondary compact" data-action="cs43-journal">Журнал выдачи</button><button class="secondary compact" data-action="cs43-costs">Расходы</button><button class="secondary compact" data-action="cs43-links">Связи IMPA</button></div></div>
-    <div class="cs41-panel"><b>Поставки и накладные</b><small>Excel / CSV, провизия и хозснабжение · цены в валюте поставки</small><button class="primary full" data-action="cs42-invoice">Импорт накладной</button><div class="cs41-buttons"><button class="secondary compact" data-action="cs42-suppliers">Поставщики</button><button class="secondary compact" data-action="cs42-history">История накладных</button></div></div>
-    <div class="cs41-panel"><b>Приёмка / пересчёт судовых запасов</b><small>Ввод фактического количества списком, без отдельных поступлений.</small><button class="primary full" data-action="cs41-intake">Открыть быстрый подсчёт</button></div>
-
-    ${low?`<div class="home-section-head"><div><span>Требует внимания</span><h3>Низкий остаток</h3></div><button class="link-btn" data-tab="stock">Открыть склад</button></div>
-    <div class="home-alert-list">${lowItems.slice(0,4).map(i=>`<button class="home-alert" data-item="${i.id}"><span class="home-alert-dot"></span><span><b>${esc(itemLabel(i))}</b><small>${esc(i.location||i.subcategory||i.category||"Склад")}</small></span><strong>${fmt(i.qty)} ${esc(i.unit)}</strong></button>`).join("")}</div>`:""}
-
-    <div class="home-section-head"><div><span>Последние изменения</span><h3>Движение по складу</h3></div><button class="link-btn" data-tab="history">Вся история</button></div>
-    <div class="home-moves">${recent||'<div class="empty small">Операций пока нет</div>'}</div>
-
-    <div class="home-secondary-actions compact-two">
-      ${quick("⌁","Аналитика","Расход и прогноз","analytics","a-green")}
-      ${quick("≣","IMO / FAL","Provision Stores","summary-report","a-amber")}
-    </div>`;
+    const work=window.CREWSTOCK_WORK?.homeSummary()||"Рабочие задачи и журналы",assets=window.CREWSTOCK_ASSETS?.homeSummary(state.items)||"Оборудование, партии и возвраты";
+    const f=favorites(),clean=window.KAMBUZ_CONTRACTS.storage.getItem("kambuz_last_clean_sync");
+    return csHeading("Обзор","Текущий контракт · "+today,"")+
+      '<div class="home-search"><span>⌕</span><input id="home-search" placeholder="Найти товар" autocomplete="off"></div>'+
+      '<div class="cs51-overview"><button type="button" data-tab="stock"><small>Позиций на складе</small><strong>'+state.items.length+'</strong></button><button type="button" data-action="cs51-low"><small>На минимуме / ниже</small><strong>'+low+'</strong><span>Нет в наличии: '+zero+'</span></button><button type="button" data-tab="finance"><small>Провизия · сегодня</small><strong>'+esc(money(d.cost.food))+'</strong></button><button type="button" data-tab="finance"><small>Хозснабжение · сегодня</small><strong>'+esc(money(d.cost.stores))+'</strong></button></div>'+
+      (d.cost.missing||d.cost.unknown?'<p class="cs51-muted">По известным ценам · без цены: '+d.cost.missing+' · без карточки: '+d.cost.unknown+'</p>':'')+
+      '<div class="cs51-section-head"><h3>Разделы</h3></div><div class="cs51-grid">'+navTree.tiles.map(csTile).join("")+'</div>'+
+      '<div class="cs51-section-head"><h3>Быстрые действия</h3><button type="button" class="cs51-link" data-tab="favorites">Настроить</button></div>'+
+      (f.length?'<div class="cs51-quick">'+f.map(id=>{const r=navTree.getRow(id);return '<button type="button" data-action="'+esc(id)+'"><span class="cs51-icon">'+csIcon(r[3])+'</span><b>'+esc(r[1])+'</b></button>'}).join("")+'</div>':'<p class="cs51-muted">Нет выбранных действий.</p>')+
+      '<div class="cs51-section-head"><h3>Требует внимания</h3></div><div class="cs51-list">'+csRow(["cs51-low","Остатки",low+" поз. на минимуме или ниже","stock"])+csRow(["tab:work","Рабочий день",work,"check"])+csRow(["tab:assets","Партии и имущество",assets,"wrench"])+csRow(["sync-panel","Синхронизация",q.length?"Неотправленных задач склада: "+q.length:clean?"Последняя полная: "+new Date(clean).toLocaleString("ru-RU"):"Полная синхронизация не подтверждена","sync"])+'</div>';
   }
   function mainAction(action,icon,title,sub,cls){return `<button class="main-action ${cls}" data-action="${action}"><span>${icon}</span><div><b>${title}</b><small>${sub}</small></div><i>›</i></button>`}
   function stat(v,l){return `<div class="card stat"><strong>${esc(v)}</strong><span>${esc(l)}</span></div>`}
@@ -443,6 +444,7 @@
     const filtered=filteredStockItems();
     const low=state.items.filter(i=>Number(i.qty)<=Number(i.min_qty||0)).length;
     return `<div class="page-head maritime-page-head"><div><div class="eyebrow">Каталог</div><h2>Склад</h2><p>${state.items.length} позиций · ${low} требуют внимания</p></div><button class="secondary compact maritime-add" data-action="add-item"><span>＋</span>Товар</button></div>
+      <div class="cs51-stock-links"><button class="secondary compact" data-tab="stocktools">Действия склада ›</button><button class="secondary compact" data-tab="history">История ›</button></div>
       <div class="stock-search-card">
         <div class="search"><div class="search-input-wrap"><span class="stock-search-icon">⌕</span><input id="search" placeholder="Название товара" value="${esc(state.query)}" autocomplete="off"><button type="button" id="search-clear" class="search-clear" aria-label="Очистить поиск" ${state.query?"":"hidden"}>×</button></div></div>
         <div class="stock-toolbar"><button class="secondary compact ${activeFilterCount()?"active-filter":""}" data-action="stock-filter"><span>☷</span>Фильтр${activeFilterCount()?` · ${activeFilterCount()}`:""}</button><button class="secondary compact" data-action="stock-sort"><span>↕</span>${sortLabel()}</button></div>
@@ -490,7 +492,7 @@
         ${canDelete?`<button class="history-delete" type="button" data-op-delete="${o.id}">Удалить</button>`:""}
       </div>`;
     }).join("");
-    return `<div class="page-head maritime-page-head"><div><div class="eyebrow">Журнал</div><h2>История операций</h2><p>Сегодня ${todayCount} · в очереди ${pendingCount}</p></div></div>
+    return `<button class="cs51-back" data-tab="stocktools">‹ Склад</button><div class="page-head maritime-page-head"><div><div class="eyebrow">Журнал</div><h2>История операций</h2><p>Сегодня ${todayCount} · в очереди ${pendingCount}</p></div></div>
       <div class="history-summary">
         <div><small>Всего операций</small><b>${state.ops.length}</b></div>
         <div><small>Сегодня</small><b>${todayCount}</b></div>
@@ -500,53 +502,11 @@
   }
 
   function more(){
-    return `<div class="page-head maritime-page-head"><div><div class="eyebrow">Сервис</div><h2>Ещё</h2><p>Отчёты, снабжение, данные и настройки CrewStock</p></div></div>
-      <div class="more-section-title"><span>Снабжение</span></div>
-      <div class="menu-list maritime-menu">
-        <button data-action="cs42-invoice"><span class="menu-icon">＋</span><div><b>Импорт накладной</b><small>Excel / CSV · поставка и закупочные цены</small></div><i>›</i></button>
-        <button data-action="cs42-suppliers"><span class="menu-icon">☷</span><div><b>Поставщики</b><small>Компании, порты и контакты</small></div><i>›</i></button>
-        <button data-action="cs42-history"><span class="menu-icon">≣</span><div><b>История накладных</b><small>Документы, валюты, курсы и суммы</small></div><i>›</i></button>
-        <button data-action="cs44-lots"><span class="menu-icon">◷</span><div><b>Партии и сроки годности</b><small>Продукты и химия · сверка партий</small></div><i>›</i></button>
-        <button data-action="cs44-assets"><span class="menu-icon">⚙</span><div><b>Оборудование и инвентарь</b><small>Паспорта, состояние и неисправности</small></div><i>›</i></button>
-        <button data-action="cs44-loans"><span class="menu-icon">⇄</span><div><b>Выдача и возврат белья</b><small>Возвратный инвентарь по каютам</small></div><i>›</i></button>
-        <button data-action="cs43-issue"><span class="menu-icon">−</span><div><b>Выдача по каютам</b><small>Химия, расходники и инвентарь</small></div><i>›</i></button>
-        <button data-action="cs43-journal"><span class="menu-icon">≣</span><div><b>Журнал выдачи</b><small>По помещениям · CSV</small></div><i>›</i></button>
-        <button data-action="cs43-forecast"><span class="menu-icon">⌁</span><div><b>Заявка на хозснабжение</b><small>Прогноз и черновик IMPA</small></div><i>›</i></button>
-        <button data-action="cs43-links"><span class="menu-icon">▦</span><div><b>Привязки IMPA</b><small>Карточки склада и фасовка</small></div><i>›</i></button>
-        <button data-action="cs43-costs"><span class="menu-icon">₽</span><div><b>Расход хозснабжения</b><small>Отдельно от провизии · CSV</small></div><i>›</i></button>
-        <button data-action="impa-catalog"><span class="menu-icon">▦</span><div><b>Каталог IMPA</b><small>Камбуз, каюты и быт · заявки</small></div><i>›</i></button>
-      </div>
-      <div class="more-section-title"><span>Рабочие журналы</span></div>
-      <div class="menu-list maritime-menu">
-        <button data-action="cs50-assistant"><span class="menu-icon">✦</span><div><b>CrewStock Assistant</b><small>Офлайн-анализ, заявки и отчёты</small></div><i>›</i></button>
-        <button data-action="cs45-tasks"><span class="menu-icon">✓</span><div><b>Рабочий чек-лист</b><small>Ежедневные и генеральные уборки</small></div><i>›</i></button>
-        <button data-action="cs45-temperature"><span class="menu-icon">℃</span><div><b>Журнал температур</b><small>Замеры и корректирующие действия</small></div><i>›</i></button>
-        <button data-action="cs45-sanitation"><span class="menu-icon">☷</span><div><b>Санитарная обработка</b><small>График и отметки выполнения</small></div><i>›</i></button>
-        <button data-action="cs45-linen"><span class="menu-icon">▤</span><div><b>График смены белья</b><small>По каютам и помещениям</small></div><i>›</i></button>
-        <button data-action="cs45-handover"><span class="menu-icon">≣</span><div><b>Передача дел сменщику</b><small>Сводка и заметки · TXT / печать</small></div><i>›</i></button>
-      </div>
-      <div class="more-section-title"><span>Отчёты</span></div>
-      <div class="menu-list maritime-menu">
-        <button data-action="summary-report"><span class="menu-icon">≣</span><div><b>IMO / FAL отчёт</b><small>Provision Stores · текущие остатки</small></div><i>›</i></button>
-        <button data-action="period-reports"><span class="menu-icon">▤</span><div><b>Отчёты за период</b><small>Неделя и месяц · PDF / DOC</small></div><i>›</i></button>
-        <button data-action="analytics"><span class="menu-icon">⌁</span><div><b>Аналитика</b><small>Расход и динамика</small></div><i>›</i></button>
-        <button data-action="export"><span class="menu-icon">⇩</span><div><b>Экспорт остатков</b><small>PDF и Word</small></div><i>›</i></button>
-      </div>
-      <div class="more-section-title"><span>Данные и приложение</span></div>
-      <div class="menu-list maritime-menu">
-        <button data-action="cs41-backup"><span class="menu-icon">⇩</span><div><b>Резервная копия</b><small>Локальные данные всех контрактов · JSON</small></div><i>›</i></button>
-        <button data-action="cs41-intake"><span class="menu-icon">✓</span><div><b>Быстрая приёмка судна</b><small>Табличная инвентаризация</small></div><i>›</i></button>
-        <button data-action="import-json"><span class="menu-icon">⇧</span><div><b>Импорт каталога</b><small>JSON без дублей</small></div><i>›</i></button>
-        <button data-action="force-update"><span class="menu-icon">↻</span><div><b>Обновить CrewStock</b><small>Проверить новую версию</small></div><i>›</i></button>
-      </div>
-      <div class="more-section-title"><span>Аккаунт</span></div>
-      <div class="menu-list maritime-menu">
-        <button data-action="profile"><span class="menu-icon">●</span><div><b>Пользователь</b><small>${esc(state.user)}</small></div><i>›</i></button>
-      </div>`;
+    return csHeading("Ещё","Дополнительные разделы","home")+'<div class="cs51-list">'+[["tab:assets","Имущество","Оборудование, неисправности и бельё","wrench"],["tab:finance","Финансы","Бюджет, расходы и отчёты","money"],["tab:manage","Управление","Контракты, передача дел и данные","ship"],["cs50-assistant","CrewStock Assistant","Анализ, прогнозы и заявки","spark"],["tab:stocktools","Действия склада","Приход, расход и инвентаризация","stock"]].map(csRow).join("")+'</div>';
   }
 
   function bind(){
-    document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{state.tab=b.dataset.tab;render()});
+    document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>route(b.dataset.tab));
     document.querySelectorAll("[data-action]").forEach(b=>b.onclick=()=>handle(b.dataset.action));
     document.querySelectorAll("[data-op-delete]").forEach(b=>b.onclick=e=>{e.stopPropagation();deleteOperation(b.dataset.opDelete)});
     document.querySelectorAll("[data-category]").forEach(b=>b.onclick=()=>{state.category=b.dataset.category;render()});
@@ -561,10 +521,19 @@
       }
     };
     const clear=$("#search-clear");if(clear)clear.onclick=()=>{state.query="";s.value="";clear.hidden=true;const list=$("#stock-list");if(list){list.innerHTML=stockListHtml();bindStockItems(list)}s.focus()};
-    const hs=$("#home-search");if(hs){const go=()=>{const q=hs.value.trim();if(!q)return;state.query=q;state.tab="stock";render()};hs.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();go()}}}
+    const hs=$("#home-search");if(hs){const go=()=>{const q=hs.value.trim();if(!q)return;state.query=q;state.category="Все";state.stockFilters=defaultStockFilters();saveStockFilters();route("stock")};hs.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();go()}}}
   }
   function handle(a){
-    if(a.startsWith("cs41-category-")){
+    if(a.startsWith("cs51-fav-"))toggleFavorite(a.slice("cs51-fav-".length));
+    else if(a==="cs51-low"){state.category="Все";state.query="";state.stockFilters={...defaultStockFilters(),stockMode:"low"};saveStockFilters();route("stock")}
+    else if(a==="food-cost"){if(window.KAMBUZ_FOOD_COST?.open)window.KAMBUZ_FOOD_COST.open();else toast("Модуль загружается")}
+    else if(a==="contracts")window.KAMBUZ_CONTRACTS.open?.();
+    else if(a==="impa-draft")window.KAMBUZ_IMPA?.openDraft();
+    else if(a==="receipt-json")window.KAMBUZ_RECEIPT_IMPORT?.chooseReceiptFile();
+    else if(a==="bulk-writeoff")window.KAMBUZ_BULK_WRITEOFF?.open();
+    else if(a==="classify")window.KAMBUZ_CLASSIFIER?.open();
+    else if(a==="duplicates")window.KAMBUZ_DUPLICATES?.open(true);
+    else if(a.startsWith("cs41-category-")){
       const idx=Number(a.slice("cs41-category-".length));
       state.category=["Продукты","Химия","Хозтовары","Посуда","Инвентарь"][idx]||"Все";
       state.query="";state.stockFilters=defaultStockFilters();saveStockFilters();state.tab="stock";render();
@@ -1149,7 +1118,7 @@
   window.addEventListener("online",async()=>{if(!hasCloudConfig){updateSyncLabel();return}state.syncError=null;state.sync="🟡 Синхронизация…";render();try{await connectCloudAndSync();toast(getQueue().length?"Связь есть, операции ещё ожидают отправки":"Связь появилась — данные синхронизированы")}catch(e){console.error(e);updateSyncLabel();toast("Данные ждут отправки — повторю при следующем подключении")}});
   document.addEventListener("visibilitychange",()=>{if(window.KAMBUZ_CONTRACTS.isContract&&document.visibilityState==="visible"&&navigator.onLine&&!state.syncing&&!state.issuing)connectCloudAndSync()});
   window.addEventListener("offline",()=>{state.syncError=null;updateSyncLabel();toast("Нет интернета — работаем офлайн")});
-  if("serviceWorker" in navigator)navigator.serviceWorker.register("service-worker.js?v=5.0.0-beta.1", {scope:"./"})
+  if("serviceWorker" in navigator)navigator.serviceWorker.register("service-worker.js?v=5.1.0-beta.1", {scope:"./"})
     .then(reg=>reg.update().catch(()=>{}))
     .catch(console.error);
   window.CREWSTOCK_WORK_REFRESH=()=>{if(state.tab==="home"&&!state.syncing)render()};
