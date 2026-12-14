@@ -1,5 +1,5 @@
 (() => {
-  const APP_VERSION = "4.0.0-beta.1";
+  const APP_VERSION = "4.1.0-beta.1";
   const CATEGORIES = ["Химия","Хозтовары","Посуда","Инвентарь","Продукты"];
   const UNITS = ["шт.","бут.","упак.","рулон","пачка","кг","г","л","мл","компл."];
   const WRITE_OFF_REASONS = ["Брак","Повреждение","Протечка","Разбилось","Просрочено","Потеряно","Выброшено","Ошибка поставки","Другое"];
@@ -189,7 +189,9 @@
       const pendingIds=new Set(pendingOps.map(o=>o.id));
       state.ops=[...pendingOps,...ops.filter(o=>!pendingIds.has(o.id))];
     }
-    saveLocal();render();
+    saveLocal();
+    if(!queue.length){state.lastSync=now();window.KAMBUZ_CONTRACTS.storage.setItem("kambuz_last_clean_sync",state.lastSync)}
+    render();
   }
   async function syncPending(){
     if(!cloudEnabled||!navigator.onLine||state.syncing)return;
@@ -340,7 +342,11 @@
     const lowItems=state.items.filter(i=>Number(i.qty)<=Number(i.min_qty||0));
     const low=lowItems.length;
     const today=localDateKey();
-    const used=state.ops.filter(o=>o.type==="consumption"&&localDateKey(o.created_at)===today).reduce((s,o)=>s+Number(o.quantity),0);
+    const d=window.CREWSTOCK_41.dashboard(state.items,state.ops,today,localDateKey);
+    const q=getQueue();
+    const cleanSync=window.KAMBUZ_CONTRACTS.storage.getItem("kambuz_last_clean_sync");
+    const syncText=cleanSync?new Date(cleanSync).toLocaleString("ru-RU"):"Пока не подтверждена в версии 4.1";
+    const money=n=>Number(n).toLocaleString("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2})+" ₽";
     const recent=state.ops.slice(0,4).map(o=>{
       const i=state.items.find(x=>x.id===o.item_id);
       return `<div class="home-move"><span class="home-move-badge ${o.type}">${sign(o.type)}</span><span><b>${esc(i?itemLabel(i):(o.item_name||"Товар"))}</b><small>${labelType(o.type)} · ${new Date(o.created_at).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}</small></span><strong>${sign(o.type)}${fmt(o.quantity)} ${esc(o.unit||i?.unit||"")}</strong></div>`;
@@ -362,16 +368,22 @@
 
     <div class="home-primary-actions">
       <button class="home-action receipt" data-action="receipt"><span>＋</span><b>Приход</b><small>Принять поставку</small></button>
-      <button class="home-action consumption" data-action="consumption"><span>−</span><b>Расход</b><small>Выдать продукты</small></button>
+      <button class="home-action consumption" data-action="consumption"><span>−</span><b>Расход</b><small>Выдать запасы</small></button>
       <button class="home-action inventory" data-action="inventory"><span>✓</span><b>Инвентаризация</b><small>Сверить остатки</small></button>
     </div>
 
-    <div class="home-stats">
-      ${stat(state.items.length,"Позиций")}
-      ${stat(low,"Заканчивается")}
-      ${stat(fmt(used),"Расход сегодня")}
-      ${stat(state.ops.length,"Операций")}
+    <div class="home-section-head"><div><span>Текущий контракт</span><h3>Запасы по разделам</h3></div></div>
+    <div class="cs41-groups">
+      ${d.groups.map((g,i)=>`<button class="cs41-group" data-action="cs41-category-${i}"><small>${esc(g.cat==="Хозтовары"?"Расходники / хозтовары":g.cat)}</small><b>${g.total}</b><span>В наличии: ${g.available} · ноль: ${g.zero}${g.low?" · минимум: "+g.low:""}</span></button>`).join("")}
     </div>
+    <div class="home-stats">${stat(money(d.cost.food),"Провизия · сегодня")}${stat(money(d.cost.stores),"Хозснабжение · сегодня")}</div>
+    ${d.cost.missing||d.cost.unknown?`<p class="cs41-note">Расход по известным ценам. Без цены: ${d.cost.missing}; без карточки: ${d.cost.unknown}.</p>`:""}
+    <div class="cs41-panel">
+      <b>${q.length?"Неотправленные задачи: "+q.length:"Очередь синхронизации пуста"}</b>
+      <small>Последняя подтверждённая полная синхронизация: ${esc(syncText)}</small>
+      <div class="cs41-buttons"><button class="secondary compact" data-action="sync-panel">Проверить синхронизацию</button><button class="secondary compact" data-action="cs41-backup">Резервная копия</button></div>
+    </div>
+    <div class="cs41-panel"><b>Приёмка / пересчёт судовых запасов</b><small>Ввод фактического количества списком, без отдельных поступлений.</small><button class="primary full" data-action="cs41-intake">Открыть быстрый подсчёт</button></div>
 
     ${low?`<div class="home-section-head"><div><span>Требует внимания</span><h3>Низкий остаток</h3></div><button class="link-btn" data-tab="stock">Открыть склад</button></div>
     <div class="home-alert-list">${lowItems.slice(0,4).map(i=>`<button class="home-alert" data-item="${i.id}"><span class="home-alert-dot"></span><span><b>${esc(itemLabel(i))}</b><small>${esc(i.location||i.subcategory||i.category||"Склад")}</small></span><strong>${fmt(i.qty)} ${esc(i.unit)}</strong></button>`).join("")}</div>`:""}
@@ -496,6 +508,8 @@
       </div>
       <div class="more-section-title"><span>Данные и приложение</span></div>
       <div class="menu-list maritime-menu">
+        <button data-action="cs41-backup"><span class="menu-icon">⇩</span><div><b>Резервная копия</b><small>Локальные данные всех контрактов · JSON</small></div><i>›</i></button>
+        <button data-action="cs41-intake"><span class="menu-icon">✓</span><div><b>Быстрая приёмка судна</b><small>Табличная инвентаризация</small></div><i>›</i></button>
         <button data-action="import-json"><span class="menu-icon">⇧</span><div><b>Импорт каталога</b><small>JSON без дублей</small></div><i>›</i></button>
         <button data-action="force-update"><span class="menu-icon">↻</span><div><b>Обновить CrewStock</b><small>Проверить новую версию</small></div><i>›</i></button>
       </div>
@@ -524,7 +538,14 @@
     const hs=$("#home-search");if(hs){const go=()=>{const q=hs.value.trim();if(!q)return;state.query=q;state.tab="stock";render()};hs.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();go()}}}
   }
   function handle(a){
-    if(a==="add-item") itemForm();
+    if(a.startsWith("cs41-category-")){
+      const idx=Number(a.slice("cs41-category-".length));
+      state.category=["Продукты","Химия","Хозтовары","Посуда","Инвентарь"][idx]||"Все";
+      state.query="";state.stockFilters=defaultStockFilters();saveStockFilters();state.tab="stock";render();
+    }
+    else if(a==="cs41-backup")window.CREWSTOCK_41.openBackup();
+    else if(a==="cs41-intake"){if(window.KAMBUZ_INVENTORY?.openIntake)window.KAMBUZ_INVENTORY.openIntake();else toast("Модуль приёмки загружается")}
+    else if(a==="add-item") itemForm();
     else if(a==="profile") profile();
     else if(a==="inventory") inventory();
     else if(a==="export") exportModal();
@@ -650,10 +671,10 @@
 
   function syncPanel(){
     const queue=getQueue();
-    const last=state.lastSync?new Date(state.lastSync).toLocaleString("ru-RU"):"ещё не выполнялась";
+    const clean=window.KAMBUZ_CONTRACTS.storage.getItem("kambuz_last_clean_sync");const last=clean?new Date(clean).toLocaleString("ru-RU"):"не подтверждена в версии 4.1";
     const rows=queue.map(o=>{const isItem=o.kind==="item_upsert",isDelete=o.kind==="operation_delete";const bad=o.status==="error";const descr=isItem?"Создание/обновление товара":isDelete?`Удаление расхода · возврат ${fmt(o.quantity)} ${esc(o.unit||"")}`:`${esc(labelType(o.type))} · ${fmt(o.quantity)} ${esc(o.unit||"")}`;return `<div class="sync-queue-row ${bad?"queue-error":""}"><div><b>${esc(o.item_name||"Товар")}</b><small>${descr}${bad?` · ${esc(o.error||"Ошибка")}`:""}</small></div><span>${bad?"!":"◷"}</span></div>`}).join("");
-    const el=modal("Синхронизация",`<div class="sync-panel-state ${syncClass()}"><b>${esc(state.sync)}</b><small>${state.syncError?esc(state.syncError):`Последняя синхронизация: ${esc(last)}`}</small></div><div class="compact-title"><b>В очереди: ${queue.length}</b></div><div class="sync-queue">${rows||'<div class="empty small">Очередь пуста</div>'}</div><button class="primary full" id="sync-now" ${!navigator.onLine?'disabled':''}>Синхронизировать сейчас</button>`);
-    el.querySelector("#sync-now").onclick=async()=>{state.syncError=null;updateSyncLabel();try{await ensureCloud();await syncPending();await loadCloudSilent();el.remove();toast("Синхронизация завершена")}catch(e){console.error(e);render();el.remove();syncPanel()}};
+    const el=modal("Синхронизация",`<div class="sync-panel-state ${syncClass()}"><b>${esc(state.sync)}</b><small>${state.syncError?esc(state.syncError):`Последняя полная синхронизация: ${esc(last)}`}</small></div><div class="compact-title"><b>В очереди: ${queue.length}</b></div><div class="sync-queue">${rows||'<div class="empty small">Очередь пуста</div>'}</div><button class="primary full" id="sync-now" ${!navigator.onLine?'disabled':''}>Синхронизировать сейчас</button>`);
+    el.querySelector("#sync-now").onclick=async()=>{state.syncError=null;updateSyncLabel();try{await ensureCloud();await syncPending();await loadCloudSilent();el.remove();toast(getQueue().length?"Есть неотправленные задачи — проверь очередь":"Синхронизация завершена")}catch(e){console.error(e);render();el.remove();syncPanel()}};
   }
 
   function modal(title,body,wide=false){
@@ -1050,7 +1071,7 @@
   window.addEventListener("online",async()=>{if(!hasCloudConfig){updateSyncLabel();return}state.syncError=null;state.sync="🟡 Синхронизация…";render();try{await connectCloudAndSync();toast(getQueue().length?"Связь есть, операции ещё ожидают отправки":"Связь появилась — данные синхронизированы")}catch(e){console.error(e);updateSyncLabel();toast("Данные ждут отправки — повторю при следующем подключении")}});
   document.addEventListener("visibilitychange",()=>{if(window.KAMBUZ_CONTRACTS.isContract&&document.visibilityState==="visible"&&navigator.onLine&&!state.syncing)connectCloudAndSync()});
   window.addEventListener("offline",()=>{state.syncError=null;updateSyncLabel();toast("Нет интернета — работаем офлайн")});
-  if("serviceWorker" in navigator)navigator.serviceWorker.register("service-worker.js?v=4.0.0-beta.1", {scope:"./"})
+  if("serviceWorker" in navigator)navigator.serviceWorker.register("service-worker.js?v=4.1.0-beta.1", {scope:"./"})
     .then(reg=>reg.update().catch(()=>{}))
     .catch(console.error);
   load();
