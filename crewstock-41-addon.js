@@ -8,7 +8,7 @@ const arr=s=>{try{const a=JSON.parse(s);return Array.isArray(a)?a:[]}catch{retur
 const uuid=s=>/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s||"");
 function collect(raw,api){
  if(!uuid(api.owner))throw Error("Сначала войди в аккаунт CrewStock");
- const pick=(keys,id)=>Object.fromEntries(keys.map(k=>[k,raw.getItem(id?api.scopeKey(k,id):k)]).filter(x=>x[1]!==null));
+ const pick=(keys,id)=>Object.fromEntries(keys.map(k=>[k,raw.getItem(id?api.scopeKey(k,id):k)]).filter(([k,v])=>{if(v===null)return false;if(k!=="kambuz_stores_impa_links_v43")return true;try{const x=JSON.parse(v);return x.owner===api.owner&&x.contract===id&&Array.isArray(x.links)}catch{return false}}));
  return {format:"crewstock-local-backup",schema:1,owner:api.owner,created_at:new Date().toISOString(),active:api.active.id,globals:pick(GLOBAL),workspaces:api.list().map(c=>({id:c.id,name:c.name,status:c.status,data:pick(DATA,c.id)}))};
 }
 function validate(b,owner){
@@ -23,7 +23,7 @@ function plan(b,raw,api){
  const entries=[],skipped=[];
  const offer=(k,v,id)=>{if(typeof v!=="string")return;const key=id?api.scopeKey(k,id):k;if(raw.getItem(key)!==null){skipped.push(k);return}entries.push([key,v])};
  for(const k of GLOBAL.filter(k=>k!=="kambuz_user"))offer(k,b.globals[k]);
- for(const k of RECOVER)offer(k,w.data[k],w.id);
+ for(const k of RECOVER){if(k==="kambuz_stores_impa_links_v43"&&w.data[k]){try{const x=JSON.parse(w.data[k]);if(x.owner!==api.owner||x.contract!==w.id||!Array.isArray(x.links))continue}catch{continue}}offer(k,w.data[k],w.id)}
  const ik=api.scopeKey("kambuz_inventories",w.id),ak=api.scopeKey("kambuz_active_inventory_id",w.id);
  if(w.data.kambuz_inventories&&raw.getItem(ik)===null&&raw.getItem(ak)===null){
   const inv=arr(w.data.kambuz_inventories),items=new Map(arr(raw.getItem(api.scopeKey("kambuz_items",w.id))).map(i=>[i.id,i]));
