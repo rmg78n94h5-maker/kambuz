@@ -1,0 +1,14 @@
+const assert=require("node:assert/strict"),c=require("./reliability-core.js");
+const a={id:"a",kind:"operation",quantity:2,status:"pending"},b={id:"b",kind:"operation",quantity:4,status:"pending"};
+assert.deepEqual(c.updateTask([a,b],a,"remove").queue,[b]);
+assert.equal(c.updateTask([{...a,quantity:3},b],a,"remove").matched,false);
+assert.equal(c.updateTask([{...a,status:"sending"},b],a,"remove").matched,true);
+assert.deepEqual(c.overlayQueue([a,b],[{id:"a"}]),[b]);
+assert.equal(c.updateTask([b],a,"error","failure").matched,false);
+const edit={id:"item:x",kind:"item_upsert",item:{id:"x",name:"Rice",qty:2},status:"pending"};
+assert.equal(c.updateTask([{...edit,item:{id:"x",name:"New rice",qty:2}}],edit,"remove").matched,false);
+assert.equal(c.updateTask([edit,b],edit,"error","failure").queue[0].error,"failure");
+const queue=Array.from({length:3000},(_,i)=>({id:String(i),kind:"operation",quantity:1,status:"pending"}));
+const ops=Array.from({length:30000},(_,i)=>({id:String(i*2)}));
+assert.equal(c.overlayQueue(queue,ops).length,1500);
+console.log("Reliability: concurrent queue changes, retry overlay and large history passed");
