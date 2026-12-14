@@ -61,18 +61,19 @@
     // Forecast uses completed calendar days, including days with no consumption.
     const days=Math.max(0,Math.round((end-from)/86400000));
     const rows=new Map(items.map(i=>[i.id,{id:i.id,name:[i.name,i.brand].filter(Boolean).join(" · "),category:i.category,unit:i.unit,qty:num(i.qty),min:num(i.min_qty),received:0,used:0,written:0,adjustments:0,cost:0,unpriced:0,recent:0}]));
-    let count=0,foodCost=0,foodUnpriced=0,unknown=0;
+    let count=0,foodCost=0,foodUnpriced=0,unknown=0,unitMismatch=0;
     for(const o of ops){
       const dt=dateKey(o.created_at);if(!dt||dt<start||dt>asOf)continue;
       count++;
       let row=rows.get(o.item_id);
       if(!row){row={id:o.item_id,name:o.item_name||"Без карточки",category:"Неизвестно",unit:o.unit,qty:null,min:0,received:0,used:0,written:0,adjustments:0,cost:0,unpriced:0,recent:0};rows.set(o.item_id,row)}
-      const q=num(o.quantity);
-      if(o.type==="receipt")row.received+=q;
-      else if(o.type==="adjustment")row.adjustments+=num(o.new_qty)-num(o.previous_qty);
+      const q=num(o.quantity),same=o.unit===row.unit;
+      if(!same){unitMismatch++;row.unitMismatch=(row.unitMismatch||0)+1}
+      if(o.type==="receipt"){if(same)row.received+=q}
+      else if(o.type==="adjustment"){if(same)row.adjustments+=num(o.new_qty)-num(o.previous_qty)}
       else if(o.type==="consumption"||o.type==="writeoff"){
-        row[o.type==="consumption"?"used":"written"]+=q;
-        if(o.type==="consumption"&&Date.parse(dt)>=from&&dt<asOf)row.recent+=q;
+        if(same)row[o.type==="consumption"?"used":"written"]+=q;
+        if(o.type==="consumption"&&Date.parse(dt)>=from&&dt<asOf){if(same)row.recent+=q;else row.badRecent=true}
         const priced=o.cost_total_rub!=null&&o.cost_total_rub!==""&&Number.isFinite(Number(o.cost_total_rub));
         if(priced)row.cost+=num(o.cost_total_rub);else row.unpriced++;
         if(row.category==="Продукты"){if(priced)foodCost+=num(o.cost_total_rub);else foodUnpriced++}
@@ -81,11 +82,11 @@
     }
     const all=[...rows.values()].sort((a,b)=>a.name.localeCompare(b.name,"ru"));
     const forecast=all.filter(r=>r.category==="Продукты"&&r.qty!=null).map(r=>{
-      const rate=days>=3?r.recent/days:0,cover=rate>0?Math.max(0,r.qty)/rate:null;
+      const rate=days>=3&&!r.badRecent?r.recent/days:0,cover=rate>0?Math.max(0,r.qty)/rate:null;
       const need=Math.max(0,Math.max(r.min,rate*horizon)-r.qty);
       return {...r,rate,cover,need:/^(шт\.?|бут\.?|упак\.?|пачка|рулон|компл\.?)$/i.test(r.unit||"")?Math.ceil(need):Math.ceil(need*1000)/1000};
     }).filter(r=>r.need>0||r.rate>0).sort((a,b)=>(a.cover??Infinity)-(b.cover??Infinity)||b.need-a.need);
-    return {start,asOf,count,days,horizon,rows:all,forecast,foodCost,foodUnpriced,unknown};
+    return {start,asOf,count,days,horizon,rows:all,forecast,foodCost,foodUnpriced,unknown,unitMismatch};
   }
   function makeWorkspace(raw,originalConfig){
     const read=(k,f)=>{try{return JSON.parse(raw.getItem(k)||"null")??f}catch{return f}};
@@ -212,6 +213,7 @@
         const forecast=mode==="forecast";
         const meta=[contract.name+" · "+r.start+" — "+r.asOf,data.source+(data.pending?" · очередь: "+data.pending:""),forecast?"Расход за "+r.days+" завершённых дней (до 30), горизонт "+h+" дн.":"Операций: "+r.count+" · расход продуктов по известным ценам: "+format(r.foodCost)+" ₽ · без цены: "+r.foodUnpriced+" · без карточки: "+r.unknown];
         if(forecast)meta.push(r.days<3?"Менее 3 завершённых дней: прогноз по расходу недоступен; только заданный минимум.":"Расход без списаний; предполагается неизменное потребление. Заказ = максимум нормы на период и минимального остатка минус фактический остаток.");
+        if(r.unitMismatch)meta.push("Несовместимых единиц: "+r.unitMismatch+". Количества исключены; сохранённые денежные суммы учтены. При несовпадении единиц недавнего расхода прогноз по товару — только минимум.");
         info.textContent=meta.join("\n");info.style.whiteSpace="pre-line";
         const headers=forecast?["Продукт","Ед.","Остаток","В сутки","Дней хватит","Заказать"]:["Наименование","Ед.","Приход","Расход","Списано","Коррект.","Остаток","Расход ₽","Без цены"];
         const rows=forecast?r.forecast.map(x=>[x.name,x.unit,format(x.qty),format(x.rate),format(x.cover),format(x.need)]):r.rows.map(x=>[x.name,x.unit,format(x.received),format(x.used),format(x.written),format(x.adjustments),format(x.qty),format(x.cost),x.unpriced]);

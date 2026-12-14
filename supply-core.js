@@ -57,13 +57,25 @@ function rowsFrom(rows,h,m,items,uid){
  if(!lines.length||lines.length>300)throw Error("Накладная должна содержать 1–300 строк. Выбери нужный лист или раздели файл.");
  return lines;
 }
-const round2=n=>Math.round((n+Number.EPSILON)*100)/100;
+// Decimal arithmetic matches PostgreSQL numeric round for nonnegative invoice amounts.
+function decimal(v){
+ const s=String(v),m=s.match(/^(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/i);
+ if(!m)throw Error("Некорректное денежное число");
+ const scale=(m[2]||"").length-Number(m[3]||0);
+ if(Math.abs(scale)>100)throw Error("Слишком высокая точность");
+ let n=BigInt(m[1]+(m[2]||""));return scale<0?{n:n*10n**BigInt(-scale),s:0}:{n,s:scale};
+}
+function add(a,b){const s=Math.max(a.s,b.s);return {n:a.n*10n**BigInt(s-a.s)+b.n*10n**BigInt(s-b.s),s}}
+function multiply(a,b){return {n:a.n*b.n,s:a.s+b.s}}
+function cents(a){if(a.s<=2)return a.n*10n**BigInt(2-a.s);const d=10n**BigInt(a.s-2);return (a.n+d/2n)/d}
+function money(n){if(n>BigInt(Number.MAX_SAFE_INTEGER))throw Error("Сумма превышает безопасную точность");return Number(n)/100}
+const product2=(a,b)=>money(cents(multiply(decimal(a),decimal(b))));
 function linePayload(r,items){
  const q=number(r.source_qty),stock=number(r.stock_qty);
  if(!(q>0&&q<=1e8&&stock>0&&stock<=1e8)||!clean(r.source_unit))throw Error("Укажи положительные количества и единицу поставки");
  const price=number(r.unit_price,true),amt=number(r.amount,true);
  if(price!==null&&!(price>=0&&price<=1e9)||amt!==null&&!(amt>=0&&amt<=1e12))throw Error("Цена или сумма вне допустимого диапазона");
- if(price!==null&&amt!==null&&Math.abs(amt-round2(q*price))>0.02000001)throw Error("Цена × количество не совпадает с суммой");
+ if(price!==null&&amt!==null&&Math.abs(amt-product2(q,price))>0.02000001)throw Error("Цена × количество не совпадает с суммой");
  const create=r.item_id==="__new",item=items.find(i=>i.id===r.item_id);
  if(create){if(!clean(r.name)||!CATS.includes(r.category)||!UNITS.includes(r.stock_unit))throw Error("Укажи название, категорию и единицу новой карточки")}
  else if(!item||item.unit!==r.stock_unit)throw Error("Выбери карточку склада и проверь её единицу");
@@ -71,7 +83,7 @@ function linePayload(r,items){
 }
 function payload(d,items,contract){
  if(!contract||contract==="legacy")throw Error("Проведение накладных с ценами доступно в новом контракте");
- const date=x=>/^\d{4}-\d{2}-\d{2}$/.test(x||"")&&Number.isFinite(Date.parse(x));
+ const date=x=>/^\d{4}-\d{2}-\d{2}$/.test(x||"")&&Number.isFinite(Date.parse(x))&&new Date(Date.parse(x)).toISOString().slice(0,10)===x;
  const rate=number(d.rate);
  if(!d.supplier_id||!clean(d.number)||clean(d.number).length>150||!date(d.date)||!date(d.rate_date)||!/^[A-Z]{3}$/.test(d.currency)||!(rate>0&&rate<=1e6)||d.currency==="RUB"&&rate!==1)throw Error("Проверь поставщика, номер, даты, валюту и курс");
  const rows=d.lines.filter(r=>!r.skip),lines=[],seen=new Set(),newNames=new Set();
@@ -79,7 +91,7 @@ function payload(d,items,contract){
  for(const r of rows){try{const p=linePayload(r,items);if(seen.has(p.item_id))throw Error("Один товар указан несколько раз. Объедини его строки.");seen.add(p.item_id);if(p.create_item){const k=[norm(p.name),p.category,p.stock_unit].join("|");if(newNames.has(k))throw Error("Повтор новой карточки");newNames.add(k)}lines.push(p)}catch(e){throw Error("Строка "+r.row+": "+e.message)}}
  return {p_id:d.id,p_contract_id:contract,p_supplier_id:d.supplier_id,p_number:clean(d.number),p_date:d.date,p_currency:d.currency,p_rate:rate,p_rate_date:d.rate_date,p_lines:lines};
 }
-function totals(lines,rate){let original=0,rub=0,unpriced=0;for(const p of lines){const a=p.amount??(p.unit_price===null?null:round2(p.source_qty*p.unit_price));if(a===null){unpriced++;continue}original+=a;rub+=round2(a*rate)}return {original:round2(original),rub:round2(rub),unpriced}}
+function totals(lines,rate){let original={n:0n,s:0},rub=0n,unpriced=0;for(const p of lines){const a=p.amount??(p.unit_price==null?null:product2(p.source_qty,p.unit_price));if(a===null){unpriced++;continue}const d=decimal(a);original=add(original,d);rub+=cents(multiply(d,decimal(rate)))}return {original:money(cents(original)),rub:money(rub),unpriced}}
 const api={CATS,UNITS,clean,norm,unit,number,csv,mapping,detect,match,rowsFrom,linePayload,payload,totals};
 if(typeof module!=="undefined"&&module.exports)module.exports=api;
 if(root)root.CREWSTOCK_SUPPLY_CORE=api;

@@ -17,10 +17,10 @@ function forecast(items,ops,contract,days,at=new Date()){
  days=Number(days);if(!Number.isInteger(days)||days<1||days>90)throw Error("Горизонт от 1 до 90 дней");
  const today=fmtDay(at),end=Date.parse(today),first=contract.start_date||ops.map(o=>fmtDay(o.created_at)).filter(Boolean).sort()[0]||today;
  const start=Math.max(Date.parse(first),end-30*86400000),sample=Math.max(0,Math.round((end-start)/86400000));
- const used=new Map();
- for(const o of ops){const dt=Date.parse(fmtDay(o.created_at)),q=Number(o.quantity);if(o.type==="consumption"&&dt>=start&&dt<end&&Number.isFinite(q)&&q>0)used.set(o.item_id,(used.get(o.item_id)||0)+q)}
- const rows=items.filter(eligible).map(i=>{const qty=Math.max(0,Number(i.qty)||0),min=Math.max(0,Number(i.min_qty)||0),rate=sample>=3&&["Химия","Хозтовары"].includes(i.category)?(used.get(i.id)||0)/sample:0;const raw=Math.max(0,Math.max(min,rate*days)-qty),need=/^(шт\.?|бут\.?|упак\.?|пачка|рулон|компл\.?|короб|мешок|канистра)$/i.test(i.unit)?Math.ceil(raw-1e-9):Math.max(0,Math.ceil(raw*1000-1e-9)/1000);return {item:i,qty,min,rate,need,cover:rate?qty/rate:null}});
- return {sample,days,rows:rows.filter(r=>r.need>0||r.rate>0).sort((a,b)=>b.need-a.need)};
+ const used=new Map(),bad=new Set(),byId=new Map(items.map(i=>[i.id,i]));
+ for(const o of ops){const dt=Date.parse(fmtDay(o.created_at)),q=Number(o.quantity);if(o.type==="consumption"&&dt>=start&&dt<end&&Number.isFinite(q)&&q>0){if(byId.get(o.item_id)?.unit!==o.unit)bad.add(o.item_id);else used.set(o.item_id,(used.get(o.item_id)||0)+q)}}
+ const rows=items.filter(eligible).map(i=>{const qty=Math.max(0,Number(i.qty)||0),min=Math.max(0,Number(i.min_qty)||0),rate=sample>=3&&!bad.has(i.id)&&["Химия","Хозтовары"].includes(i.category)?(used.get(i.id)||0)/sample:0;const raw=Math.max(0,Math.max(min,rate*days)-qty),need=/^(шт\.?|бут\.?|упак\.?|пачка|рулон|компл\.?|короб|мешок|канистра)$/i.test(i.unit)?Math.ceil(raw-1e-9):Math.max(0,Math.ceil(raw*1000-1e-9)/1000);return {item:i,qty,min,rate,need,cover:rate?qty/rate:null}});
+ return {sample,days,unitMismatch:bad.size,rows:rows.filter(r=>r.need>0||r.rate>0).sort((a,b)=>b.need-a.need)};
 }
 function orderPlan(rows,links,catalog,draft){
  const grouped=new Map(),unlinked=[],existing=[],codes=new Set(draft.map(x=>String(x.code)));

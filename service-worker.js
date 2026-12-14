@@ -1,17 +1,17 @@
-const VERSION = '5.1.2-beta.1';
+const VERSION = '5.1.3-beta.1';
 const CACHE = `kambuz-shell-${VERSION}`;
 const SCOPE = self.registration.scope;
 const url = path => new URL(path, SCOPE).href;
 
 const CORE = [
-  './','./index.html','./contract-addon.js?v=5.1.2-beta.1','./styles.css?v=1.2.6','./maritime-theme.css?v=0.7.1','./impa-catalog.css?v=0.5.0','./app.js?v=5.1.2-beta.1','./reliability-core.js?v=5.1.2-beta.1','./navigation-core.js?v=5.1.2-beta.1','./navigation.css?v=5.1.2-beta.1','./assistant-core.js?v=5.1.2-beta.1','./assistant-addon.js?v=5.1.2-beta.1','./work-core.js?v=5.1.2-beta.1','./work-addon.js?v=5.1.2-beta.1','./assets-core.js?v=5.1.2-beta.1','./assets-addon.js?v=5.1.2-beta.1','./stores-core.js?v=5.1.2-beta.1','./stores-addon.js?v=5.1.2-beta.1','./supply-core.js?v=5.1.2-beta.1','./supply-addon.js?v=5.1.2-beta.1','./supply.css?v=5.1.2-beta.1','./crewstock-41-addon.js?v=5.1.2-beta.1','./crewstock-41.css?v=5.1.2-beta.1','./config.js?v=1.2.4',
-  './auth-addon.js?v=5.1.2-beta.1','./merge-tombstone-addon.js?v=5.1.2-beta.1','./local-ops-sanitizer.js?v=5.1.2-beta.1',
-  './classification-addon.js?v=5.1.2-beta.1','./sync-resilience-addon.js?v=5.1.2-beta.1','./impa-data.js?v=0.5.3','./impa-bulk-data.js?v=1.0.0','./impa-bulk-addon.js?v=0.6.3','./impa-catalog-addon.js?v=5.1.2-beta.1',
-  './offline-receipt-addon.js?v=5.1.2-beta.1','./inventory-addon.js?v=5.1.2-beta.1',
-  './duplicate-cleanup-addon.js?v=5.1.2-beta.1','./bulk-writeoff-addon.js?v=5.1.2-beta.1',
-  './imo-report-addon.js?v=5.1.2-beta.1','./item-card-addon.js?v=5.1.2-beta.1',
-  './food-cost-addon.js?v=5.1.2-beta.1','./sync-queue-ui-addon.js?v=5.1.2-beta.1',
-  './version-addon.js?v=5.1.2-beta.1','./manifest.webmanifest?v=5.1.2-beta.1','./icons/crewstock-192.png','./icons/crewstock-512.webp'
+  './','./index.html','./contract-addon.js?v=5.1.3-beta.1','./styles.css?v=1.2.6','./maritime-theme.css?v=0.7.1','./impa-catalog.css?v=0.5.0','./app.js?v=5.1.3-beta.1','./reliability-core.js?v=5.1.3-beta.1','./navigation-core.js?v=5.1.3-beta.1','./navigation.css?v=5.1.3-beta.1','./assistant-core.js?v=5.1.3-beta.1','./assistant-addon.js?v=5.1.3-beta.1','./work-core.js?v=5.1.3-beta.1','./work-addon.js?v=5.1.3-beta.1','./assets-core.js?v=5.1.3-beta.1','./assets-addon.js?v=5.1.3-beta.1','./stores-core.js?v=5.1.3-beta.1','./stores-addon.js?v=5.1.3-beta.1','./supply-core.js?v=5.1.3-beta.1','./supply-addon.js?v=5.1.3-beta.1','./supply.css?v=5.1.3-beta.1','./crewstock-41-addon.js?v=5.1.3-beta.1','./crewstock-41.css?v=5.1.3-beta.1','./config.js?v=1.2.4',
+  './auth-addon.js?v=5.1.3-beta.1','./merge-tombstone-addon.js?v=5.1.3-beta.1','./local-ops-sanitizer.js?v=5.1.3-beta.1',
+  './classification-addon.js?v=5.1.3-beta.1','./sync-resilience-addon.js?v=5.1.3-beta.1','./impa-data.js?v=0.5.3','./impa-bulk-data.js?v=1.0.0','./impa-bulk-addon.js?v=0.6.3','./impa-catalog-addon.js?v=5.1.3-beta.1',
+  './offline-receipt-addon.js?v=5.1.3-beta.1','./inventory-addon.js?v=5.1.3-beta.1',
+  './duplicate-cleanup-addon.js?v=5.1.3-beta.1','./bulk-writeoff-addon.js?v=5.1.3-beta.1',
+  './imo-report-addon.js?v=5.1.3-beta.1','./item-card-addon.js?v=5.1.3-beta.1',
+  './food-cost-addon.js?v=5.1.3-beta.1','./sync-queue-ui-addon.js?v=5.1.3-beta.1',
+  './version-addon.js?v=5.1.3-beta.1','./manifest.webmanifest?v=5.1.3-beta.1','./icons/crewstock-192.png','./icons/crewstock-512.webp'
 ].map(url);
 
 const PDF_ASSETS = [
