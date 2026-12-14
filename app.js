@@ -1,6 +1,6 @@
 (() => {
   if(window.CREWSTOCK_RECOVERY?.blocked){window.CREWSTOCK_RECOVERY.open();return}
-  const APP_VERSION = "5.2.0-beta.1";
+  const APP_VERSION = "5.2.1-beta.1";
   const CATEGORIES = ["Химия","Хозтовары","Посуда","Инвентарь","Продукты"];
   const UNITS = ["шт.","бут.","упак.","рулон","пачка","кг","г","л","мл","компл."];
   const WRITE_OFF_REASONS = ["Брак","Повреждение","Протечка","Разбилось","Просрочено","Потеряно","Выброшено","Ошибка поставки","Другое"];
@@ -179,11 +179,18 @@
   }
   async function loadCloudSilent(){
     if(!cloudEnabled||!navigator.onLine)return;
-    const [items,ops,merges]=await Promise.all([fetchAll("items","name",true),fetchAll("operations","created_at",false),fetchAll("item_merges","id",true)]);
+    const [items,ops,merges,prices]=await Promise.all([fetchAll("items","name",true),fetchAll("operations","created_at",false),fetchAll("item_merges","id",true),fetchAll("item_prices","effective_at",false).catch(e=>{console.warn("Price cache refresh failed",e);return null})]);
+    const oldPrices=new Map(state.items.map(i=>[i.id,i]));
+    const priceHistory=prices===null?null:window.CREWSTOCK_COST.history(prices);
     const queue=getQueue(),overlay=window.CREWSTOCK_RELIABILITY.overlayQueue(queue,ops||[]);
     const dead=new Set(merges.map(m=>String(m.source_item_id))),needed=new Set(queue.map(t=>String(t.item_id)));
     state.items=state.items.filter(i=>!dead.has(String(i.id))||needed.has(String(i.id)));
-    if(items) state.items=applyPendingOverlay(items,overlay);
+    if(items) state.items=applyPendingOverlay(items,overlay).map(i=>{
+      const old=oldPrices.get(i.id);
+      if(priceHistory!==null)return {...i,_cost_unit:i.unit,_cost_history:priceHistory.get(i.id)||[]};
+      if(old?._cost_unit===i.unit&&Array.isArray(old._cost_history))return {...i,_cost_unit:i.unit,_cost_history:old._cost_history};
+      return i;
+    });
     repairKnownUnits();
     if(ops){
       const pendingOps=overlay.filter(o=>o.kind==="operation").map(o=>({...o,pending:true}));
@@ -200,13 +207,13 @@
     if(!initial.length){state.syncError=null;return}
     state.syncing=true;state.syncError=null;updateSyncLabel();
     const errors=[],blocked=new Set(),core=window.CREWSTOCK_RELIABILITY;
-    const change=(task,action,msg)=>{
+    const change=(task,action,msg,result)=>{
       const r=core.updateTask(getQueue(),task,action,msg);if(!r.matched)return false;
       const store=window.KAMBUZ_CONTRACTS.storage;
       if(action==="remove"&&task.kind==="operation"){
         // Persist acknowledgement and queue removal together. A failed subsequent
         // download must not leave a confirmed operation marked pending on disk.
-        const nextOps=state.ops.map(o=>o.id===task.id?{...o,pending:false}:o);
+        const nextOps=state.ops.map(o=>o.id===task.id?{...o,pending:false,...(result&&Object.hasOwn(result,"cost_total_rub")?{unit_price_rub:result.unit_price_rub,cost_total_rub:result.cost_total_rub,cost_provisional:false,price_source:o.unit_price_rub===result.unit_price_rub?o.price_source:null}:{})}:o);
         window.CREWSTOCK_RECOVERY_CORE.writeBatch(store,{[STORAGE.ops]:JSON.stringify(nextOps),[STORAGE.queue]:JSON.stringify(r.queue)});
         state.ops=nextOps;
       }else store.setItem(STORAGE.queue,JSON.stringify(r.queue));
@@ -228,14 +235,15 @@
             const {error}=await sb.rpc("kambuz_delete_consumption_operation",{p_operation_id:task.operation_id,p_deleted_by:task.deleted_by||state.user});
             if(error)throw error;
           }else if(task.kind==="operation"){
-            const {error}=await sb.rpc("kambuz_apply_operation",{
+            const {data,error}=await sb.rpc("kambuz_apply_operation",{
               p_operation_id:task.id,p_item_id:task.item_id,p_type:task.type,
               p_quantity:Number(task.quantity||0),p_target_qty:task.type==="adjustment"?Number(task.target_qty):null,
               p_item_name:task.item_name,p_reason:task.reason,p_comment:task.comment,
               p_user_name:task.user_name,p_unit:task.unit,p_created_at:task.created_at
             });
             if(error)throw error;
-            // Acknowledgement is persisted with the queue removal below.
+            // Persist authoritative cost with acknowledgement, before cloud refresh.
+            change(task,"remove",null,data);continue;
           }else throw Error("Неизвестный тип задачи; запись сохранена");
           change(task,"remove");
         }catch(e){
@@ -813,13 +821,13 @@
     const one=reportAmountFromStock({...i,qty:1});
     const hint=packLabel(i)?`<div class="conversion-preview active">Складской учёт: ${esc(i.unit)} · фасовка: ${packLabel(i)}${one?` · 1 ${esc(i.unit)} = ${fmt(one.kg??one.l)} ${one.kg!=null?"кг":"л"} в отчёте`:""}</div>`:"";
     const el=modal(isAdjustment?"Исправить остаток":labelType(type),`<form class="form"><div class="field"><label>Товар</label><input disabled value="${esc(itemLabel(i))}"></div><div class="field"><label>${isAdjustment?`Фактический остаток в ${esc(i.unit)}`:`Количество в ${esc(i.unit)}`}</label><input name="quantity" type="number" inputmode="decimal" min="0" step="0.001" value="${isAdjustment?esc(i.qty):""}" required></div>${hint}${type==="writeoff"?`<div class="field"><label>Причина</label><select name="reason">${WRITE_OFF_REASONS.map(r=>`<option>${r}</option>`).join("")}</select></div>`:""}${isAdjustment?"":`<div class="field"><label>Комментарий</label><input name="comment"></div>`}<button class="primary" type="submit">Сохранить количество</button></form>`);
-    const input=el.querySelector('[name="quantity"]');setTimeout(()=>{input.focus();input.select()},80);
+    const input=el.querySelector('[name="quantity"]');if(["consumption","writeoff"].includes(type)){const cost=document.createElement("div");cost.className="conversion-preview active";const show=()=>{cost.textContent=input.value&&Number(input.value)>0?window.CREWSTOCK_COST.label(window.CREWSTOCK_COST.quote(state.items.find(x=>x.id===i.id),input.value,now())):"Стоимость в ₽ после ввода количества"};input.parentElement.after(cost);input.addEventListener("input",show);show()}setTimeout(()=>{input.focus();input.select()},80);
     el.querySelector("form").onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));const q=Number(f.quantity||0);if(!Number.isFinite(q)||q<0||(!isAdjustment&&q<=0)){toast("Укажи количество");return}const prev=Number(i.qty);let next=prev;if(type==="receipt")next=prev+q;else if(type==="adjustment")next=q;else next=prev-q;if(next<0){toast(`Недостаточный остаток: доступно ${fmt(prev)} ${i.unit}`);return}try{await persistOperation(i,type,type==="adjustment"?Math.abs(next-prev):q,prev,next,f.reason||null,f.comment||null);el.remove();await reload();toast("Операция сохранена")}catch(err){console.error(err);toast("Ошибка операции")}};
   }
   async function persistOperation(i,type,quantity,previous_qty,new_qty,reason=null,comment=null,stamp=now()){
     const current=state.items.find(x=>x.id===i.id);
     if(!current||current.unit!==i.unit||Number(current.qty)!==Number(previous_qty)||!Number.isFinite(new_qty)||new_qty<0)throw Error("Остаток изменился. Открой карточку заново.");
-    const op={id:uid(),item_id:i.id,item_name:itemLabel(i),type,quantity,reason,comment,user_name:state.user,unit:i.unit,previous_qty,new_qty,target_qty:type==="adjustment"?new_qty:null,created_at:stamp,pending:hasCloudConfig};
+    const op=window.CREWSTOCK_COST.attach({id:uid(),item_id:i.id,item_name:itemLabel(i),type,quantity,reason,comment,user_name:state.user,unit:i.unit,previous_qty,new_qty,target_qty:type==="adjustment"?new_qty:null,created_at:stamp,pending:hasCloudConfig},current);
     const queue=getQueue();if(hasCloudConfig)queue.push({...op,kind:"operation",status:"pending"});
     const nextItems=state.items.map(x=>x.id===i.id?{...x,qty:new_qty}:x),nextOps=[op,...state.ops];
     const values={[STORAGE.queue]:JSON.stringify(queue),[STORAGE.items]:JSON.stringify(nextItems),[STORAGE.ops]:JSON.stringify(nextOps)};
@@ -1115,7 +1123,7 @@
     if(api.isContract&&!api.list().some(c=>c.id===api.active.id&&c.status==="active"))throw Error("Контракт закрыт или недоступен");
     state.issuing=true;
     try{
-      const core=window.CREWSTOCK_STORES_CORE,ops=core.prepareIssue(state.items,lines,place,note,uid,now(),state.user).map(o=>({...o,pending:hasCloudConfig}));
+      const core=window.CREWSTOCK_STORES_CORE,ops=core.prepareIssue(state.items,lines,place,note,uid,now(),state.user).map(o=>window.CREWSTOCK_COST.attach({...o,pending:hasCloudConfig},state.items.find(i=>i.id===o.item_id)));
       const changes=new Map(ops.map(o=>[o.item_id,o.new_qty]));
       const nextItems=state.items.map(i=>changes.has(i.id)?{...i,qty:changes.get(i.id),updated_at:ops[0].created_at}:i);
       const nextOps=[...ops,...state.ops],nextQueue=hasCloudConfig?[...getQueue(),...ops.map(o=>({...o,kind:"operation",status:"pending"}))]:getQueue();

@@ -278,13 +278,12 @@
         batch_id: batchId,
         pending: true
       };
+      Object.assign(op,window.CREWSTOCK_COST.quote(item,line.qty,op.created_at));
       ops.unshift(op);
       queue.push({ ...op, kind: 'operation', status: 'pending', error: null });
     }
 
-    write(KEYS.items, allItems);
-    write(KEYS.ops, ops);
-    write(KEYS.queue, queue);
+    window.CREWSTOCK_RECOVERY_CORE.writeBatch(window.KAMBUZ_CONTRACTS.storage,{[KEYS.items]:JSON.stringify(allItems),[KEYS.ops]:JSON.stringify(ops),[KEYS.queue]:JSON.stringify(queue)});
     clearDraft();
     document.getElementById('bulk-writeoff-overlay')?.remove();
     toast(`Готово: ${lines.length} поз. · ${draft.mode === 'writeoff' ? 'списание' : 'расход'} сохранён${draft.mode === 'writeoff' ? 'о' : ''} · ждёт синхронизации`);
