@@ -1,17 +1,17 @@
-const VERSION = '3.0.0-beta.3';
+const VERSION = '4.0.0-beta.1';
 const CACHE = `kambuz-shell-${VERSION}`;
 const SCOPE = self.registration.scope;
 const url = path => new URL(path, SCOPE).href;
 
 const CORE = [
-  './','./index.html','./contract-addon.js?v=3.0.0-beta.3','./styles.css?v=1.2.6','./maritime-theme.css?v=0.7.1','./impa-catalog.css?v=0.5.0','./app.js?v=3.0.0-beta.3','./config.js?v=1.2.4',
-  './auth-addon.js?v=3.0.0-beta.3','./merge-tombstone-addon.js?v=3.0.0-beta.3','./local-ops-sanitizer.js?v=3.0.0-beta.3',
-  './classification-addon.js?v=3.0.0-beta.3','./sync-resilience-addon.js?v=3.0.0-beta.3','./impa-data.js?v=0.5.3','./impa-bulk-data.js?v=1.0.0','./impa-bulk-addon.js?v=0.6.3','./impa-catalog-addon.js?v=3.0.0-beta.3',
-  './offline-receipt-addon.js?v=3.0.0-beta.3','./inventory-addon.js?v=3.0.0-beta.3',
-  './duplicate-cleanup-addon.js?v=3.0.0-beta.3','./bulk-writeoff-addon.js?v=3.0.0-beta.3',
-  './imo-report-addon.js?v=3.0.0-beta.3','./item-card-addon.js?v=3.0.0-beta.3',
-  './food-cost-addon.js?v=3.0.0-beta.3','./sync-queue-ui-addon.js?v=3.0.0-beta.3',
-  './version-addon.js?v=3.0.0-beta.3','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png'
+  './','./index.html','./contract-addon.js?v=4.0.0-beta.1','./styles.css?v=1.2.6','./maritime-theme.css?v=0.7.1','./impa-catalog.css?v=0.5.0','./app.js?v=4.0.0-beta.1','./config.js?v=1.2.4',
+  './auth-addon.js?v=4.0.0-beta.1','./merge-tombstone-addon.js?v=4.0.0-beta.1','./local-ops-sanitizer.js?v=4.0.0-beta.1',
+  './classification-addon.js?v=4.0.0-beta.1','./sync-resilience-addon.js?v=4.0.0-beta.1','./impa-data.js?v=0.5.3','./impa-bulk-data.js?v=1.0.0','./impa-bulk-addon.js?v=0.6.3','./impa-catalog-addon.js?v=4.0.0-beta.1',
+  './offline-receipt-addon.js?v=4.0.0-beta.1','./inventory-addon.js?v=4.0.0-beta.1',
+  './duplicate-cleanup-addon.js?v=4.0.0-beta.1','./bulk-writeoff-addon.js?v=4.0.0-beta.1',
+  './imo-report-addon.js?v=4.0.0-beta.1','./item-card-addon.js?v=4.0.0-beta.1',
+  './food-cost-addon.js?v=4.0.0-beta.1','./sync-queue-ui-addon.js?v=4.0.0-beta.1',
+  './version-addon.js?v=4.0.0-beta.1','./manifest.webmanifest?v=4.0.0-beta.1','./icons/crewstock-192.png','./icons/crewstock-512.webp'
 ].map(url);
 
 const PDF_ASSETS = [
@@ -94,7 +94,7 @@ self.addEventListener('fetch', event => {
       const late = await network;
       if(late) return late;
 
-      return new Response('<h1>Камбуз</h1><p>Один раз открой приложение с интернетом.</p>',{
+      return new Response('<h1>CrewStock</h1><p>Один раз открой приложение с интернетом.</p>',{
         headers:{'Content-Type':'text/html; charset=utf-8'}
       });
     })());

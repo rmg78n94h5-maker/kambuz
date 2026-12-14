@@ -1,5 +1,5 @@
 (() => {
-  const APP_VERSION = "3.0.0-beta.3";
+  const APP_VERSION = "4.0.0-beta.1";
   const CATEGORIES = ["Химия","Хозтовары","Посуда","Инвентарь","Продукты"];
   const UNITS = ["шт.","бут.","упак.","рулон","пачка","кг","г","л","мл","компл."];
   const WRITE_OFF_REASONS = ["Брак","Повреждение","Протечка","Разбилось","Просрочено","Потеряно","Выброшено","Ошибка поставки","Другое"];
@@ -313,7 +313,7 @@
 
   function shell(content){
     return `<div class="app-shell">
-      <header class="topbar"><div class="brand"><div class="logo">⚓</div><div><div class="brand-title-row"><h1>Камбуз</h1><span class="app-version">v${APP_VERSION}</span></div><button type="button" class="subtitle" data-contract-manager style="border:0;background:transparent;color:inherit;padding:0;text-align:left">${esc(window.KAMBUZ_CONTRACTS.active.id==="legacy"?"Суда и контракты":cfg.PROJECT_NAME)} ▾</button></div></div><div class="top-actions"><button class="sync-indicator ${syncClass()}" data-action="sync-panel" aria-label="${esc(state.sync)}" title="${esc(state.sync)}"><span class="sync-glyph">${syncIcon()}</span><span class="sync-mini-label">${esc(syncShort())}</span></button><button class="icon-btn" data-action="profile">👤</button></div></header>
+      <header class="topbar"><div class="brand"><div class="logo" style="padding:0;overflow:hidden;background:transparent"><img src="icons/crewstock-192.png" alt="" width="44" height="44" style="width:100%;height:100%;object-fit:contain;display:block;border-radius:inherit" /></div><div><div class="brand-title-row"><h1>CrewStock</h1><span class="app-version">v${APP_VERSION}</span></div><button type="button" class="subtitle" data-contract-manager style="border:0;background:transparent;color:inherit;padding:0;text-align:left">${esc(window.KAMBUZ_CONTRACTS.active.id==="legacy"?"Суда и контракты":cfg.PROJECT_NAME)} ▾</button></div></div><div class="top-actions"><button class="sync-indicator ${syncClass()}" data-action="sync-panel" aria-label="${esc(state.sync)}" title="${esc(state.sync)}"><span class="sync-glyph">${syncIcon()}</span><span class="sync-mini-label">${esc(syncShort())}</span></button><button class="icon-btn" data-action="profile">👤</button></div></header>
       <button class="sync ${syncClass()}" data-action="sync-panel">${esc(state.sync)} · ${esc(state.user)}</button>
       ${content}
       ${state.tab==="stock"?'<button class="fab" data-action="add-item">＋</button>':''}
@@ -349,7 +349,7 @@
     return `<section class="home-hero-card">
       <div class="home-hero-copy">
         <div class="eyebrow">Судовой склад</div>
-        <h2>Камбуз под контролем</h2>
+        <h2>CrewStock под контролем</h2>
         <p>Остатки, приход, расход и инвентаризация — без лишней беготни.</p>
       </div>
       <div class="home-hero-mark" aria-hidden="true">⚓</div>
@@ -482,7 +482,7 @@
   }
 
   function more(){
-    return `<div class="page-head maritime-page-head"><div><div class="eyebrow">Сервис</div><h2>Ещё</h2><p>Отчёты, снабжение, данные и настройки Камбуза</p></div></div>
+    return `<div class="page-head maritime-page-head"><div><div class="eyebrow">Сервис</div><h2>Ещё</h2><p>Отчёты, снабжение, данные и настройки CrewStock</p></div></div>
       <div class="more-section-title"><span>Снабжение</span></div>
       <div class="menu-list maritime-menu">
         <button data-action="impa-catalog"><span class="menu-icon">▦</span><div><b>Каталог IMPA</b><small>Камбуз, каюты и быт · заявки</small></div><i>›</i></button>
@@ -497,7 +497,7 @@
       <div class="more-section-title"><span>Данные и приложение</span></div>
       <div class="menu-list maritime-menu">
         <button data-action="import-json"><span class="menu-icon">⇧</span><div><b>Импорт каталога</b><small>JSON без дублей</small></div><i>›</i></button>
-        <button data-action="force-update"><span class="menu-icon">↻</span><div><b>Обновить Камбуз</b><small>Проверить новую версию</small></div><i>›</i></button>
+        <button data-action="force-update"><span class="menu-icon">↻</span><div><b>Обновить CrewStock</b><small>Проверить новую версию</small></div><i>›</i></button>
       </div>
       <div class="more-section-title"><span>Аккаунт</span></div>
       <div class="menu-list maritime-menu">
@@ -789,7 +789,7 @@
   }
 
   function importJson(){
-    const el=modal("Импорт каталога",`<div class="import-box"><div class="drop-zone"><div class="drop-icon">📥</div><b>Выбери JSON-файл</b><small>Поддерживаются файлы каталога «Камбуз» и обычные массивы товаров. Совпадения по штрихкоду обновятся, новые позиции добавятся с нулевым остатком.</small><input id="json-file" type="file" accept="application/json,.json"></div><div id="import-preview"></div></div>`);
+    const el=modal("Импорт каталога",`<div class="import-box"><div class="drop-zone"><div class="drop-icon">📥</div><b>Выбери JSON-файл</b><small>Поддерживаются файлы каталога «CrewStock» и обычные массивы товаров. Совпадения по штрихкоду обновятся, новые позиции добавятся с нулевым остатком.</small><input id="json-file" type="file" accept="application/json,.json"></div><div id="import-preview"></div></div>`);
     const inp=el.querySelector("#json-file"),preview=el.querySelector("#import-preview");
     inp.onchange=async()=>{
       const file=inp.files?.[0];if(!file)return;
@@ -915,7 +915,7 @@
   }
   function summaryReport(){
     if(window.KAMBUZ_IMO_REPORT?.open){window.KAMBUZ_IMO_REPORT.open();return}
-    toast("IMO / FAL отчёт пока недоступен — обнови Камбуз");
+    toast("IMO / FAL отчёт пока недоступен — обнови CrewStock");
   }
 
   function periodBounds(kind){
@@ -948,7 +948,7 @@
     return {...p,ops,items,counts,cost,missingCost};
   }
   function periodReportName(d){
-    return `Камбуз · ${d.label.toLowerCase()} · ${reportDate(d.start)} — ${reportDate(d.end)}`;
+    return `CrewStock · ${d.label.toLowerCase()} · ${reportDate(d.start)} — ${reportDate(d.end)}`;
   }
   function periodReportTableRows(d){
     return d.items.map((x,n)=>[
@@ -970,7 +970,7 @@
         <button class="secondary" data-period-doc="${d.kind}">Скачать DOC</button>
       </div>
     </div>`;
-    const el=modal("Отчёты за период",`<div class="period-report-intro">Отчёт по движению запасов: приход, расход, списание и корректировки. PDF и DOC формируются прямо из данных Камбуза.</div>${card(week)}${card(month)}`,true);
+    const el=modal("Отчёты за период",`<div class="period-report-intro">Отчёт по движению запасов: приход, расход, списание и корректировки. PDF и DOC формируются прямо из данных CrewStock.</div>${card(week)}${card(month)}`,true);
     el.querySelectorAll("[data-period-preview]").forEach(b=>b.onclick=()=>previewPeriodReport(b.dataset.periodPreview));
     el.querySelectorAll("[data-period-pdf]").forEach(b=>b.onclick=()=>downloadPeriodPdf(b.dataset.periodPdf,b));
     el.querySelectorAll("[data-period-doc]").forEach(b=>b.onclick=()=>downloadPeriodDoc(b.dataset.periodDoc));
@@ -988,7 +988,7 @@
   }
   function downloadPeriodDoc(kind){
     const d=periodReportData(kind),html=periodReportHtml(d);
-    download(new Blob(["\ufeff",html],{type:"application/msword;charset=utf-8"}),`kambuz-report-${d.kind}-${reportFileDate()}.doc`);
+    download(new Blob(["\ufeff",html],{type:"application/msword;charset=utf-8"}),`crewstock-report-${d.kind}-${reportFileDate()}.doc`);
     toast("DOC сформирован");
   }
   async function ensurePdfMake(){
@@ -1028,7 +1028,7 @@
         ],
         styles:{}
       };
-      window.pdfMake.createPdf(doc).download(`kambuz-report-${d.kind}-${reportFileDate()}.pdf`);
+      window.pdfMake.createPdf(doc).download(`crewstock-report-${d.kind}-${reportFileDate()}.pdf`);
       toast("PDF сформирован");
     }finally{
       if(button){button.disabled=false;button.textContent=old}
@@ -1037,7 +1037,7 @@
 
   function exportModal(){const el=modal("Экспорт остатков",`<div class="form"><div class="field"><label>Категория</label><select id="export-category"><option>Все</option>${CATEGORIES.map(c=>`<option>${c}</option>`).join("")}</select></div><button class="primary" id="export-pdf">PDF / печать</button><button class="secondary" id="export-doc">Word (.doc)</button></div>`);el.querySelector("#export-pdf").onclick=()=>exportPdf(el.querySelector("#export-category").value);el.querySelector("#export-doc").onclick=()=>exportDoc(el.querySelector("#export-category").value)}
   function exportItems(cat){return state.items.filter(i=>cat==="Все"||i.category===cat)}
-  function exportPdf(cat){const items=exportItems(cat);const w=window.open("","_blank");w.document.write(`<html><head><meta charset="utf-8"><title>Остатки Камбуз</title><style>body{font-family:Arial;padding:20px}table{width:100%;border-collapse:collapse}td,th{border:1px solid #aaa;padding:7px}h1{margin-bottom:4px}.muted{color:#666}</style></head><body><h1>Инвентаризационная ведомость</h1><p class="muted">${new Date().toLocaleDateString("ru-RU")} · ${esc(cat)}</p><table><tr><th>№</th><th>Наименование</th><th>По базе</th><th>Ед.</th><th>Факт</th><th>Разница</th></tr>${items.map((i,n)=>`<tr><td>${n+1}</td><td>${esc(itemLabel(i))}</td><td>${fmt(i.qty)}</td><td>${esc(i.unit)}</td><td></td><td></td></tr>`).join("")}</table><p>Подпись: __________________</p><script>print()</script></body></html>`);w.document.close()}
+  function exportPdf(cat){const items=exportItems(cat);const w=window.open("","_blank");w.document.write(`<html><head><meta charset="utf-8"><title>Остатки CrewStock</title><style>body{font-family:Arial;padding:20px}table{width:100%;border-collapse:collapse}td,th{border:1px solid #aaa;padding:7px}h1{margin-bottom:4px}.muted{color:#666}</style></head><body><h1>Инвентаризационная ведомость</h1><p class="muted">${new Date().toLocaleDateString("ru-RU")} · ${esc(cat)}</p><table><tr><th>№</th><th>Наименование</th><th>По базе</th><th>Ед.</th><th>Факт</th><th>Разница</th></tr>${items.map((i,n)=>`<tr><td>${n+1}</td><td>${esc(itemLabel(i))}</td><td>${fmt(i.qty)}</td><td>${esc(i.unit)}</td><td></td><td></td></tr>`).join("")}</table><p>Подпись: __________________</p><script>print()</script></body></html>`);w.document.close()}
   function exportDoc(cat){const items=exportItems(cat);const html=`<html><meta charset="utf-8"><body><h1>Инвентаризационная ведомость</h1><p>${new Date().toLocaleDateString("ru-RU")} · ${esc(cat)}</p><table border="1" cellspacing="0" cellpadding="6"><tr><th>№</th><th>Наименование</th><th>Остаток</th><th>Ед.</th><th>Факт</th></tr>${items.map((i,n)=>`<tr><td>${n+1}</td><td>${esc(itemLabel(i))}</td><td>${fmt(i.qty)}</td><td>${esc(i.unit)}</td><td></td></tr>`).join("")}</table><p>Подпись: __________________</p></body></html>`;download(new Blob(["\ufeff",html],{type:"application/msword"}),`kambuz-${new Date().toISOString().slice(0,10)}.doc`)}
   function download(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
   function labelType(t){return ({consumption:"Расход",receipt:"Поступление",writeoff:"Списание",adjustment:"Корректировка"})[t]||t}
@@ -1050,7 +1050,7 @@
   window.addEventListener("online",async()=>{if(!hasCloudConfig){updateSyncLabel();return}state.syncError=null;state.sync="🟡 Синхронизация…";render();try{await connectCloudAndSync();toast(getQueue().length?"Связь есть, операции ещё ожидают отправки":"Связь появилась — данные синхронизированы")}catch(e){console.error(e);updateSyncLabel();toast("Данные ждут отправки — повторю при следующем подключении")}});
   document.addEventListener("visibilitychange",()=>{if(window.KAMBUZ_CONTRACTS.isContract&&document.visibilityState==="visible"&&navigator.onLine&&!state.syncing)connectCloudAndSync()});
   window.addEventListener("offline",()=>{state.syncError=null;updateSyncLabel();toast("Нет интернета — работаем офлайн")});
-  if("serviceWorker" in navigator)navigator.serviceWorker.register("service-worker.js?v=3.0.0-beta.3", {scope:"./"})
+  if("serviceWorker" in navigator)navigator.serviceWorker.register("service-worker.js?v=4.0.0-beta.1", {scope:"./"})
     .then(reg=>reg.update().catch(()=>{}))
     .catch(console.error);
   load();
