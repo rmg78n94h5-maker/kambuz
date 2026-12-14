@@ -162,5 +162,19 @@ function openLoans(prefill=""){
  search.oninput=draw;draw();drawPending();ui.info(data.source+". Изменения только онлайн; перед выдачей проверь свободный остаток.");
  }catch(e){ui.info(e.message,true)}})();
 }
-root.CREWSTOCK_ASSETS={openLots,openAssets,openLoans};
+function homeSummary(items){
+ if(!scoped())return "";
+ const cache=read(CACHE),pending=read(PENDING)?.event;
+ const messages=[];
+ if(pending)messages.push("Есть выдача / возврат без подтверждения сервера");
+ if(Array.isArray(cache?.lots)){
+  const today=core.day(new Date());let alerts=0,stale=0;
+  for(const r of cache.lots){const i=items.find(i=>i.id===r.item_id);if(core.registerStatus(r,i)==="stale")stale++;for(const l of r.lots||[]){const e=core.expiryStatus(l.expiry,today);if(e.status==="expired"||e.status==="soon")alerts++}}
+  messages.push("Срок ≤ 14 дней / истёк: "+alerts+" · реестров требуют сверки: "+stale+" (по кэшу)");
+ }
+ if(Array.isArray(cache?.faults))messages.push("Открытые неисправности: "+cache.faults.filter(f=>f.status==="open").length+" (по кэшу)");
+ if(Array.isArray(cache?.loans))messages.push("Выдач на руках: "+core.loanBalances(cache.loans).filter(x=>x.outstanding>0).length+" (по кэшу)");
+ return messages.join(" · ");
+}
+root.CREWSTOCK_ASSETS={openLots,openAssets,openLoans,homeSummary};
 })(typeof window!=="undefined"?window:null);

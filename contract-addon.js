@@ -173,6 +173,7 @@
     if(contract.id===LEGACY||contract.status!=="active"||contract.id!==api.active.id)throw Error("Закрыть можно только текущий новый контракт");
     const queue=JSON.parse(api.storage.getItem("kambuz_pending_ops")||"[]");
     if(queue.length)throw Error("Сначала отправь все операции из очереди синхронизации");
+    if(api.storage.getItem("kambuz_loan_pending_v44"))throw Error("Сначала проверь незавершённую выдачу / возврат белья.");
     if(!root.confirm("Закрыть контракт «"+contract.name+"» без возможности редактирования? Проверь, что на всех устройствах нет неотправленных операций."))return;
     const client=await registryClient();
     const {data,error}=await client.from("kambuz_contracts").update({status:"archived"}).eq("id",contract.id).eq("status","active").select("id,name,imo,start_date,crew_count,currency,daily_budget_rub,status,created_at,closed_at").single();
