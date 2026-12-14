@@ -217,8 +217,8 @@
         for(const row of rows){const tr=doc.createElement("tr");for(const x of row){const td=doc.createElement("td");td.textContent=x??"";td.style.cssText="padding:6px;border-bottom:1px solid #aaa4";tr.append(td)}table.append(tr)}
         const scroll=doc.createElement("div");scroll.style.overflowX="auto";scroll.append(table);result.append(scroll);
         if(!rows.length){const p=doc.createElement("p");p.textContent="Нет позиций для отчёта / заявки.";result.append(p)}
-        const file=(forecast?"provision-order-":"contract-report-")+r.asOf;
-        pbtn.onclick=async()=>{pbtn.disabled=true;try{await pdf(wrap.querySelector("h3").textContent,meta,headers,rows,file+".pdf")}catch(e){root.alert(e.message)}finally{pbtn.disabled=false}};
+        const file=(forecast?"crewstock-provision-order-":"crewstock-contract-report-")+r.asOf;
+        pbtn.onclick=async()=>{pbtn.disabled=true;try{await pdf("CrewStock · "+wrap.querySelector("h3").textContent,meta,headers,rows,file+".pdf")}catch(e){root.alert(e.message)}finally{pbtn.disabled=false}};
         xbtn.onclick=()=>downloadCsv(file+".csv",[...meta.map(x=>[x]),headers,...rows]);
       }
       horizon.onchange=render;render();

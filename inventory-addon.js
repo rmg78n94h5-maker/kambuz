@@ -316,7 +316,7 @@
       <div class="ki-card"><div class="ki-title" style="font-size:20px">Новая инвентаризация</div>
         <div class="ki-muted">Что считаем</div>
         ${Object.entries(SCOPE_LABELS).map(([value, label], i) => `<label class="ki-option"><input type="radio" name="ki-scope" value="${value}" ${i === 0 ? 'checked' : ''}><span>${esc(label)}</span></label>`).join('')}
-        <label class="ki-option"><input type="checkbox" id="ki-blind" checked><span><b>Слепой подсчёт</b><br><span class="ki-muted">Не показывать остаток из Камбуза во время подсчёта</span></span></label>
+        <label class="ki-option"><input type="checkbox" id="ki-blind" checked><span><b>Слепой подсчёт</b><br><span class="ki-muted">Не показывать остаток из CrewStock во время подсчёта</span></span></label>
         <button class="ki-btn" data-ki="start">Начать</button>
       </div>
       ${last ? `<div class="ki-card"><div class="ki-muted">Последняя завершённая</div><b>${esc(last.scope_label)}</b><div class="ki-muted">${new Date(last.applied_at || last.updated_at).toLocaleString('ru-RU')} · корректировок ${Number(last.adjustments_count || 0)}</div></div>` : ''}
@@ -345,7 +345,7 @@
         <div>${entry.category ? `<span class="ki-chip">${esc(entry.category)}</span>` : ''}${entry.subcategory ? `<span class="ki-chip">${esc(entry.subcategory)}</span>` : ''}</div>
         <div class="ki-title">${esc(entry.name)}</div>
         <div class="ki-pack">${entry.package_label ? `Фасовка: ${esc(entry.package_label)} · ` : ''}Ед. учёта: ${esc(entry.unit)}</div>
-        ${session.blind ? `<div class="ki-muted">Остаток в системе скрыт до завершения.</div>` : `<div class="ki-muted">В Камбузе сейчас: <b>${fmt(entry.system_qty)} ${esc(entry.unit)}</b></div>`}
+        ${session.blind ? `<div class="ki-muted">Остаток в системе скрыт до завершения.</div>` : `<div class="ki-muted">В CrewStock сейчас: <b>${fmt(entry.system_qty)} ${esc(entry.unit)}</b></div>`}
         <div class="ki-count"><button class="ki-mini" data-ki="minus">−</button><input id="ki-fact" type="text" inputmode="decimal" autocomplete="off" placeholder="Факт" value="${esc(preset)}"><button class="ki-mini" data-ki="plus">+</button></div>
         <div class="ki-grid"><button class="ki-btn secondary" data-ki="zero">0 — нет</button><button class="ki-btn" data-ki="count">✓ Посчитано</button></div>
         <div style="height:10px"></div>
@@ -436,7 +436,7 @@
     if (action === 'skip') {
       const p = progress(session);
       skipCurrent(session);
-      const note = p.remaining === 1 ? 'Это последняя непосчитанная позиция. Она останется здесь, пока вы не введёте количество.' : 'Позиция перенесена в конец. Камбуз обязательно вернёт её позже.';
+      const note = p.remaining === 1 ? 'Это последняя непосчитанная позиция. Она останется здесь, пока вы не введёте количество.' : 'Позиция перенесена в конец. CrewStock обязательно вернёт её позже.';
       return renderCounter(session, note);
     }
     if (action === 'previous') {
