@@ -169,10 +169,12 @@
   async function fetchAll(table,sort,ascending){
     const rows=[];
     for(let offset=0;;offset+=500){
+      if(!navigator.onLine||document.visibilityState==="hidden")throw Error("Синхронизация приостановлена");
       const {data,error}=await sb.from(table).select("*").order(sort,{ascending}).order("id",{ascending:true}).range(offset,offset+499);
       if(error)throw error;
-      rows.push(...(data||[]));
-      if(!data||data.length<500)return rows;
+      if(!Array.isArray(data))throw Error("Нет полного ответа сервера");
+      rows.push(...data);
+      if(data.length<500)return rows;
     }
   }
   async function loadCloudSilent(){
@@ -198,7 +200,18 @@
     if(!initial.length){state.syncError=null;return}
     state.syncing=true;state.syncError=null;updateSyncLabel();
     const errors=[],blocked=new Set(),core=window.CREWSTOCK_RELIABILITY;
-    const change=(task,action,msg)=>{const r=core.updateTask(getQueue(),task,action,msg);if(r.matched)window.KAMBUZ_CONTRACTS.storage.setItem(STORAGE.queue,JSON.stringify(r.queue));return r.matched};
+    const change=(task,action,msg)=>{
+      const r=core.updateTask(getQueue(),task,action,msg);if(!r.matched)return false;
+      const store=window.KAMBUZ_CONTRACTS.storage;
+      if(action==="remove"&&task.kind==="operation"){
+        // Persist acknowledgement and queue removal together. A failed subsequent
+        // download must not leave a confirmed operation marked pending on disk.
+        const nextOps=state.ops.map(o=>o.id===task.id?{...o,pending:false}:o);
+        window.CREWSTOCK_RECOVERY_CORE.writeBatch(store,{[STORAGE.ops]:JSON.stringify(nextOps),[STORAGE.queue]:JSON.stringify(r.queue)});
+        state.ops=nextOps;
+      }else store.setItem(STORAGE.queue,JSON.stringify(r.queue));
+      return true;
+    };
     try{
       // Read the current queue before AND after each awaited network call.
       // Do not overwrite tasks added or edited while a request is in flight.
@@ -222,7 +235,7 @@
               p_user_name:task.user_name,p_unit:task.unit,p_created_at:task.created_at
             });
             if(error)throw error;
-            const localOp=state.ops.find(o=>o.id===task.id);if(localOp)localOp.pending=false;
+            // Acknowledgement is persisted with the queue removal below.
           }else throw Error("Неизвестный тип задачи; запись сохранена");
           change(task,"remove");
         }catch(e){
