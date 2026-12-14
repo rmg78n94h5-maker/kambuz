@@ -19,3 +19,5 @@ assert.equal(c.match(items,"Soap","case"),null);
 assert.equal(c.number("1 200,50"),1200.5);assert.throws(()=>c.number("1,200.50"));
 assert.equal(c.csv('Invoice\nDescription,Qty,UOM\n"Rice, long grain",2,kg')[2][0],"Rice, long grain");
 console.log("Invoice parsing, matching, conversions, unknown prices and rejection tests passed");
+
+assert.deepEqual(c.totals([{source_qty:1,unit_price:10.075,amount:null}],1),{original:10.08,rub:10.08,unpriced:0});assert.deepEqual(c.totals([{source_qty:1,unit_price:1,amount:0.105},{source_qty:1,unit_price:1,amount:0.105}],1),{original:0.21,rub:0.22,unpriced:0});assert.throws(()=>c.payload({...draft,date:"2027-02-30"},items,"contract"));

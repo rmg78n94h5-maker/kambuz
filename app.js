@@ -805,15 +805,15 @@
     const input=el.querySelector('[name="quantity"]');setTimeout(()=>{input.focus();input.select()},80);
     el.querySelector("form").onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));const q=Number(f.quantity||0);if(!Number.isFinite(q)||q<0||(!isAdjustment&&q<=0)){toast("Укажи количество");return}const prev=Number(i.qty);let next=prev;if(type==="receipt")next=prev+q;else if(type==="adjustment")next=q;else next=prev-q;if(next<0){toast(`Недостаточный остаток: доступно ${fmt(prev)} ${i.unit}`);return}try{await persistOperation(i,type,type==="adjustment"?Math.abs(next-prev):q,prev,next,f.reason||null,f.comment||null);el.remove();await reload();toast("Операция сохранена")}catch(err){console.error(err);toast("Ошибка операции")}};
   }
-  async function persistOperation(i,type,quantity,previous_qty,new_qty,reason=null,comment=null){
-    const op={id:uid(),item_id:i.id,item_name:itemLabel(i),type,quantity,reason,comment,user_name:state.user,unit:i.unit,previous_qty,new_qty,target_qty:type==="adjustment"?new_qty:null,created_at:now(),pending:hasCloudConfig};
+  async function persistOperation(i,type,quantity,previous_qty,new_qty,reason=null,comment=null,stamp=now()){
+    const op={id:uid(),item_id:i.id,item_name:itemLabel(i),type,quantity,reason,comment,user_name:state.user,unit:i.unit,previous_qty,new_qty,target_qty:type==="adjustment"?new_qty:null,created_at:stamp,pending:hasCloudConfig};
     i.qty=new_qty;state.ops.unshift(op);
     if(!hasCloudConfig){saveLocal();render();return {queued:false}}
     const queue=getQueue();queue.push({...op,kind:"operation",status:"pending"});
     window.KAMBUZ_CONTRACTS.storage.setItem(STORAGE.queue,JSON.stringify(queue));
     saveLocal();render();updateSyncLabel();
     if(!navigator.onLine){toast("Сохранено без интернета — отправлю позже");return {queued:true}}
-    try{await ensureCloud();await syncPending();return {queued:false}}catch(e){console.error(e);updateSyncLabel();toast("Сохранено на телефоне — синхронизирую позже");return {queued:true}}
+    try{await ensureCloud();await syncPending();return {queued:getQueue().some(x=>x.id===op.id)}}catch(e){console.error(e);updateSyncLabel();toast("Сохранено на телефоне — синхронизирую позже");return {queued:true}}
   }
 
   function inventory(){
@@ -1111,7 +1111,18 @@
   }
   window.CREWSTOCK_STORES_APP={snapshot:storesSnapshot,issue:issueStores};
   window.CREWSTOCK_42_CAN_POST=()=>!state.syncing&&!state.connecting&&!state.issuing&&!getQueue().length;
-  window.KAMBUZ_OPERATIONS={deleteOperation};
+  async function datedFoodExpense(itemId,amount,stamp,comment){
+    const api=window.KAMBUZ_CONTRACTS;
+    if(!api.owner)throw Error("Сначала войди в аккаунт");
+    if(state.syncing||state.connecting||state.issuing)throw Error("Дождись завершения текущей операции");
+    if(api.isContract&&!api.list().some(c=>c.id===api.active.id&&c.status==="active"))throw Error("Контракт закрыт или недоступен");
+    const i=state.items.find(i=>i.id===itemId&&i.category==="Продукты");
+    const date=localDateKey(stamp);
+    if(!i||!Number.isFinite(amount)||amount<=0||amount>Number(i.qty)||!Number.isFinite(Date.parse(stamp))||(api.active.start_date&&date<api.active.start_date))throw Error("Проверь товар, остаток, количество и дату начала контракта");
+    state.issuing=true;
+    try{return await persistOperation(i,"consumption",amount,Number(i.qty),Math.round((Number(i.qty)-amount)*1e9)/1e9,null,comment,stamp)}finally{state.issuing=false}
+  }
+  window.KAMBUZ_OPERATIONS={deleteOperation,datedFoodExpense};
   window.addEventListener("online",async()=>{if(!hasCloudConfig){updateSyncLabel();return}state.syncError=null;state.sync="🟡 Синхронизация…";render();try{await connectCloudAndSync();toast(getQueue().length?"Связь есть, операции ещё ожидают отправки":"Связь появилась — данные синхронизированы")}catch(e){console.error(e);updateSyncLabel();toast("Данные ждут отправки — повторю при следующем подключении")}});
   document.addEventListener("visibilitychange",()=>{if(window.KAMBUZ_CONTRACTS.isContract&&document.visibilityState==="visible"&&navigator.onLine&&!state.syncing&&!state.issuing)connectCloudAndSync()});
   window.addEventListener("offline",()=>{state.syncError=null;updateSyncLabel();toast("Нет интернета — работаем офлайн")});
