@@ -1,6 +1,6 @@
 (() => {
   if(window.CREWSTOCK_RECOVERY?.blocked){window.CREWSTOCK_RECOVERY.open();return}
-  const APP_VERSION = "5.1.4-beta.1";
+  const APP_VERSION = "5.2.0-beta.1";
   const CATEGORIES = ["Химия","Хозтовары","Посуда","Инвентарь","Продукты"];
   const UNITS = ["шт.","бут.","упак.","рулон","пачка","кг","г","л","мл","компл."];
   const WRITE_OFF_REASONS = ["Брак","Повреждение","Протечка","Разбилось","Просрочено","Потеряно","Выброшено","Ошибка поставки","Другое"];
@@ -62,25 +62,12 @@
     if(!navigator.onLine){updateSyncLabel();return}
     await connectCloudAndSync();
   }
-  function loadSupabaseLibrary(){
-    if(window.supabase)return Promise.resolve(window.supabase);
-    if(cloudInitPromise)return cloudInitPromise;
-    cloudInitPromise=new Promise((resolve,reject)=>{
-      const script=document.createElement("script");
-      const timer=setTimeout(()=>{script.remove();cloudInitPromise=null;reject(new Error("Не удалось загрузить модуль облака"))},8000);
-      script.src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
-      script.async=true;
-      script.onload=()=>{clearTimeout(timer);window.supabase?resolve(window.supabase):(cloudInitPromise=null,reject(new Error("Модуль облака не запустился")))};
-      script.onerror=()=>{clearTimeout(timer);script.remove();cloudInitPromise=null;reject(new Error("Модуль облака недоступен"))};
-      document.head.appendChild(script);
-    });
-    return cloudInitPromise;
-  }
+  function loadSupabaseLibrary(){return window.CREWSTOCK_OFFLINE.library()}
   async function ensureCloud(){
     if(!hasCloudConfig||!navigator.onLine)return false;
     if(!sb){
       const lib=await loadSupabaseLibrary();
-      sb=window.KAMBUZ_CONTRACTS.wrapClient(lib.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY));
+      sb=window.KAMBUZ_CONTRACTS.wrapClient(lib.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY,window.CREWSTOCK_OFFLINE.options()));
     }
     if(window.KAMBUZ_CONTRACTS.isContract){
       const {data,error}=await sb.auth.getSession();
@@ -93,6 +80,8 @@
     cloudEnabled=true;
     return true;
   }
+  const autoSync=window.CREWSTOCK_OFFLINE.scheduler(async()=>{if(state.connecting||state.syncing||state.issuing)return false;await connectCloudAndSync();return !state.syncError&&!getQueue().length},()=>hasCloudConfig&&navigator.onLine&&document.visibilityState!=="hidden");
+  function scheduleSync(){if(hasCloudConfig&&navigator.onLine)autoSync.schedule()}
   async function connectCloudAndSync(){
     if(state.connecting||state.syncing||state.issuing)return;
     state.connecting=true;
@@ -166,8 +155,8 @@
     if(window.KAMBUZ_CONTRACTS.isContract)return; // scoped refresh instead of legacy realtime
     if(state.subscribed)return;state.subscribed=true;
     sb.channel("kambuz-live-v060")
-      .on("postgres_changes",{event:"*",schema:"public",table:"items"},()=>{if(!getQueue().length)loadCloudSilent()})
-      .on("postgres_changes",{event:"*",schema:"public",table:"operations"},()=>{if(!getQueue().length)loadCloudSilent()})
+      .on("postgres_changes",{event:"*",schema:"public",table:"items"},()=>scheduleSync())
+      .on("postgres_changes",{event:"*",schema:"public",table:"operations"},()=>scheduleSync())
       .subscribe();
   }
   async function fetchAll(table,sort,ascending){
@@ -205,7 +194,7 @@
       // Read the current queue before AND after each awaited network call.
       // Do not overwrite tasks added or edited while a request is in flight.
       for(const task of initial){
-        if(!navigator.onLine)break;
+        if(!navigator.onLine||document.visibilityState==="hidden")break;
         if(blocked.has(task.item_id))continue;
         if(!change(task,"sending",null))continue;
         try{
@@ -231,6 +220,7 @@
           change(task,"error",e?.message||"Ошибка синхронизации");
           if(task.item_id)blocked.add(task.item_id);
           errors.push((task.item_name||"Товар")+": "+(e?.message||"ошибка"));
+          if(/abort|timeout|load failed|failed to fetch|network|fetch failed/i.test(e?.message||""))break;
         }
       }
       if(refresh&&navigator.onLine)await loadCloudSilent();
@@ -812,9 +802,7 @@
     const values={[STORAGE.queue]:JSON.stringify(queue),[STORAGE.items]:JSON.stringify(nextItems),[STORAGE.ops]:JSON.stringify(nextOps)};
     window.CREWSTOCK_RECOVERY_CORE.writeBatch(window.KAMBUZ_CONTRACTS.storage,values);
     i.qty=new_qty;state.items=nextItems;state.ops=nextOps;
-    render();updateSyncLabel();if(!hasCloudConfig)return {queued:false};
-    if(!navigator.onLine){toast("Сохранено без интернета — отправлю позже");return {queued:true}}
-    try{await ensureCloud();await syncPending();return {queued:getQueue().some(x=>x.id===op.id)}}catch(e){console.error(e);updateSyncLabel();toast("Сохранено на телефоне — синхронизирую позже");return {queued:true}}
+    updateSyncLabel();scheduleSync();return {queued:hasCloudConfig};
   }
 
   function inventory(){
@@ -1082,10 +1070,7 @@
   function download(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
   function labelType(t){return ({consumption:"Расход",receipt:"Поступление",writeoff:"Списание",adjustment:"Корректировка"})[t]||t}
   function sign(t){return t==="receipt"?"+":t==="adjustment"?"±":"−"}
-  async function reload(){
-    if(cloudEnabled&&navigator.onLine&&!getQueue().length){try{await loadCloudSilent()}catch(e){console.error(e);updateSyncLabel()}}
-    else render();
-  }
+  async function reload(){render();scheduleSync()}
   function storesSnapshot(){
     const q=getQueue(),deleted=new Set(q.filter(o=>o.kind==="operation_delete").map(o=>o.operation_id));
     return {items:state.items.map(i=>({...i})),ops:state.ops.filter(o=>!deleted.has(o.id)).map(o=>({...o})),pending:q.length,lastSync:window.KAMBUZ_CONTRACTS.storage.getItem("kambuz_last_clean_sync")};
@@ -1105,7 +1090,7 @@
       try{for(const [k,v] of writes)store.setItem(k,v)}
       catch(err){let fail=false;for(const [k,v] of before)try{if(v===null)store.removeItem(k);else store.setItem(k,v)}catch{fail=true}throw Error(fail?"Ошибка хранения. Не продолжай операции; сохрани резервную копию.":"Выдача не сохранена: "+err.message)}
       state.items=nextItems;state.ops=nextOps;
-      try{updateSyncLabel();if(hasCloudConfig&&navigator.onLine&&await ensureCloud())await syncPending()}catch(err){console.error(err)}
+      updateSyncLabel();scheduleSync();
       const pendingIds=new Set(getQueue().map(o=>o.id));
       return {count:ops.length,pending:ops.some(o=>pendingIds.has(o.id))};
     }finally{state.issuing=false}
@@ -1125,8 +1110,8 @@
   }
   window.KAMBUZ_OPERATIONS={deleteOperation,datedFoodExpense};
   window.addEventListener("online",async()=>{if(!hasCloudConfig){updateSyncLabel();return}state.syncError=null;state.sync="🟡 Синхронизация…";render();try{await connectCloudAndSync();toast(getQueue().length?"Связь есть, операции ещё ожидают отправки":"Связь появилась — данные синхронизированы")}catch(e){console.error(e);updateSyncLabel();toast("Данные ждут отправки — повторю при следующем подключении")}});
-  document.addEventListener("visibilitychange",()=>{if(window.KAMBUZ_CONTRACTS.isContract&&document.visibilityState==="visible"&&navigator.onLine&&!state.syncing&&!state.issuing)connectCloudAndSync()});
-  window.addEventListener("offline",()=>{state.syncError=null;updateSyncLabel();toast("Нет интернета — работаем офлайн")});
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")scheduleSync();else autoSync.cancel()});
+  window.addEventListener("offline",()=>{autoSync.cancel();state.syncError=null;updateSyncLabel();toast("Нет интернета — работаем офлайн")});
   if("serviceWorker" in navigator){
     let registration=null,checking=false,lastCheck=0;
     const updateNotice=()=>{

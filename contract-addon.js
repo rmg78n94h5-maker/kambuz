@@ -122,7 +122,7 @@
   let registry=null;
   async function registryClient(){
     if(!root.navigator.onLine||!root.supabase)throw Error("Для создания нового контракта нужен интернет и вход в аккаунт");
-    registry=registry||root.supabase.createClient(originalConfig.SUPABASE_URL,originalConfig.SUPABASE_ANON_KEY);
+    registry=registry||root.supabase.createClient(originalConfig.SUPABASE_URL,originalConfig.SUPABASE_ANON_KEY,root.CREWSTOCK_OFFLINE.options());
     const {data,error}=await registry.auth.getSession();
     if(error||!data?.session?.user||data.session.user.id!==api.owner)throw Error("Войди в свой аккаунт");
     return registry;
