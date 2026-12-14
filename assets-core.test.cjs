@@ -1,0 +1,16 @@
+const assert=require("node:assert/strict");
+const c=require("./assets-core.js");
+assert.deepEqual(c.cleanLots([{lot:"A",qty:"2,5",expiry:"2027-01-01"},{lot:"B",qty:"1",expiry:""}],5),{rows:[{lot:"A",qty:2.5,expiry:"2027-01-01"},{lot:"B",qty:1,expiry:null}],tracked:3.5,unknown:1.5});
+assert.throws(()=>c.cleanLots([{lot:"A",qty:6}],5));
+assert.throws(()=>c.cleanLots([{lot:"A",qty:1},{lot:"a",qty:1}],5));
+assert.throws(()=>c.cleanLots([{lot:"A",qty:1,expiry:"2027-02-30"}],5));
+assert.throws(()=>c.number("0"));assert.throws(()=>c.number("1.2345"));
+assert.deepEqual(c.expiryStatus("2027-01-01","2027-01-02"),{status:"expired",days:-1});
+assert.deepEqual(c.expiryStatus("2027-01-01","2027-01-01"),{status:"soon",days:0});
+assert.equal(c.expiryStatus("2027-01-16","2027-01-01").status,"ok");
+assert.equal(c.expiryStatus(null,"2027-01-01").status,"unknown");
+const stamp="2027-01-01T10:00:00Z",reg={stock_unit:"л",stock_qty:10,stock_updated_at:stamp},item={unit:"л",qty:10,updated_at:stamp};
+assert.equal(c.registerStatus(reg,item),"current");assert.equal(c.registerStatus(reg,{...item,qty:9}),"stale");assert.equal(c.registerStatus(reg,item,true),"stale");
+const events=[{id:"a",kind:"issue",quantity:5},{id:"b",kind:"return",parent_id:"a",quantity:2},{id:"c",kind:"return",parent_id:"a",quantity:1}];
+assert.equal(c.loanBalances(events)[0].outstanding,2);assert.equal(c.loanBalances([...events,{kind:"return",parent_id:"a",quantity:2}])[0].outstanding,0);
+console.log("4.4 expiry, validation, reconciliation and loan balance tests passed");
