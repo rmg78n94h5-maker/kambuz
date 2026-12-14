@@ -1,5 +1,5 @@
 (() => {
-  const APP_VERSION = "5.1.0-beta.1";
+  const APP_VERSION = "5.1.1-beta.1";
   const CATEGORIES = ["Химия","Хозтовары","Посуда","Инвентарь","Продукты"];
   const UNITS = ["шт.","бут.","упак.","рулон","пачка","кг","г","л","мл","компл."];
   const WRITE_OFF_REASONS = ["Брак","Повреждение","Протечка","Разбилось","Просрочено","Потеряно","Выброшено","Ошибка поставки","Другое"];
@@ -93,6 +93,8 @@
     return true;
   }
   async function connectCloudAndSync(){
+    if(state.connecting||state.syncing||state.issuing)return;
+    state.connecting=true;
     try{
       state.sync="🟡 Подключение…";state.syncError=null;render();
       if(!await ensureCloud()){updateSyncLabel();return}
@@ -104,8 +106,7 @@
       else if(remaining.length)state.sync=`🟡 Ожидает (${remaining.length})`;
       else state.sync="🟢 Синхронизировано";
       subscribe();
-    }catch(e){console.error(e);state.syncError=e?.message||"Не удалось связаться с облаком";state.sync="🔴 Ошибка синхронизации"}
-    render();
+    }catch(e){console.error(e);state.syncError=e?.message||"Не удалось связаться с облаком";state.sync="🔴 Ошибка синхронизации"}finally{state.connecting=false;render()}
   }
   function safeParse(key,fallback){try{return JSON.parse(window.KAMBUZ_CONTRACTS.storage.getItem(key)||"null")??fallback}catch{return fallback}}
   function loadLocal(){
@@ -155,7 +156,7 @@
     if(!hasCloudConfig)state.sync="Локальный режим";
     else if(state.syncError&&navigator.onLine)state.sync="🔴 Ошибка синхронизации";
     else if(!navigator.onLine)state.sync=n?`🟡 Ожидает (${n})`:"🟠 Офлайн";
-    else if(state.syncing)state.sync=n?`🟡 Ожидает (${n})`:"🟡 Синхронизация…";
+    else if(state.syncing||state.connecting)state.sync=n?`🟡 Ожидает (${n})`:"🟡 Синхронизация…";
     else if(n)state.sync=`🟡 Ожидает (${n})`;
     else if(cloudEnabled)state.sync="🟢 Синхронизировано";
     else state.sync="🟡 Подключение…";
@@ -181,11 +182,11 @@
   async function loadCloudSilent(){
     if(!cloudEnabled||!navigator.onLine)return;
     const [items,ops]=await Promise.all([fetchAll("items","name",true),fetchAll("operations","created_at",false)]);
-    const queue=getQueue();
-    if(items) state.items=applyPendingOverlay(items,queue);
+    const queue=getQueue(),overlay=window.CREWSTOCK_RELIABILITY.overlayQueue(queue,ops||[]);
+    if(items) state.items=applyPendingOverlay(items,overlay);
     repairKnownUnits();
     if(ops){
-      const pendingOps=queue.filter(o=>o.kind==="operation").map(o=>({...o,pending:true}));
+      const pendingOps=overlay.filter(o=>o.kind==="operation").map(o=>({...o,pending:true}));
       const pendingIds=new Set(pendingOps.map(o=>o.id));
       state.ops=[...pendingOps,...ops.filter(o=>!pendingIds.has(o.id))];
     }
@@ -195,38 +196,27 @@
   }
   async function syncPending(){
     if(!cloudEnabled||!navigator.onLine||state.syncing)return;
-    let queue=getQueue();
-    if(!queue.length){state.syncError=null;state.sync="🟢 Синхронизировано";return}
+    const initial=getQueue();
+    if(!initial.length){state.syncError=null;return}
     state.syncing=true;state.syncError=null;updateSyncLabel();
-    const errors=[];
+    const errors=[],blocked=new Set(),core=window.CREWSTOCK_RELIABILITY;
+    const change=(task,action,msg)=>{const r=core.updateTask(getQueue(),task,action,msg);if(r.matched)window.KAMBUZ_CONTRACTS.storage.setItem(STORAGE.queue,JSON.stringify(r.queue));return r.matched};
     try{
-      // Старые очереди могли содержать операции по локальным товарам без карточки в облаке.
-      // Перед каждой такой операцией гарантированно создаём/обновляем карточку товара.
-      for(const task of queue){
-        if(task.kind!=="operation")continue;
-        if(!queue.some(x=>x.kind==="item_upsert"&&x.item_id===task.item_id)){
-          const localItem=state.items.find(i=>i.id===task.item_id);
-          if(localItem)queue.unshift({id:`item:${localItem.id}`,kind:"item_upsert",item_id:localItem.id,item_name:itemLabel(localItem),item:Object.fromEntries(ITEM_FIELDS.filter(k=>localItem[k]!==undefined).map(k=>[k,localItem[k]])),status:"pending",created_at:now()});
-        }
-      }
-      window.KAMBUZ_CONTRACTS.storage.setItem(STORAGE.queue,JSON.stringify(queue));
-
-      for(const task of [...queue]){
+      // Read the current queue before AND after each awaited network call.
+      // Do not overwrite tasks added or edited while a request is in flight.
+      for(const task of initial){
+        if(!navigator.onLine)break;
+        if(blocked.has(task.item_id))continue;
+        if(!change(task,"sending",null))continue;
         try{
-          task.status="sending";task.error=null;window.KAMBUZ_CONTRACTS.storage.setItem(STORAGE.queue,JSON.stringify(queue));updateSyncLabel();
           if(task.kind==="item_upsert"){
-            const payload={...task.item};
-            delete payload.qty;
-            // Для новой карточки база сама поставит qty=0; при редактировании существующего товара остаток не перезаписываем.
+            const payload={...task.item};delete payload.qty;
             const {error}=await sb.from("items").upsert(payload,{onConflict:"id"});
             if(error)throw error;
           }else if(task.kind==="operation_delete"){
-            const {error}=await sb.rpc("kambuz_delete_consumption_operation",{
-              p_operation_id:task.operation_id,
-              p_deleted_by:task.deleted_by||state.user
-            });
+            const {error}=await sb.rpc("kambuz_delete_consumption_operation",{p_operation_id:task.operation_id,p_deleted_by:task.deleted_by||state.user});
             if(error)throw error;
-          }else{
+          }else if(task.kind==="operation"){
             const {error}=await sb.rpc("kambuz_apply_operation",{
               p_operation_id:task.id,p_item_id:task.item_id,p_type:task.type,
               p_quantity:Number(task.quantity||0),p_target_qty:task.type==="adjustment"?Number(task.target_qty):null,
@@ -235,26 +225,23 @@
             });
             if(error)throw error;
             const localOp=state.ops.find(o=>o.id===task.id);if(localOp)localOp.pending=false;
-          }
-          queue=queue.filter(x=>x.id!==task.id);
-          window.KAMBUZ_CONTRACTS.storage.setItem(STORAGE.queue,JSON.stringify(queue));
+          }else throw Error("Неизвестный тип задачи; запись сохранена");
+          change(task,"remove");
         }catch(e){
-          const live=queue.find(x=>x.id===task.id);if(live){live.status="error";live.error=e?.message||"Ошибка синхронизации"}
-          errors.push(`${task.item_name||"Товар"}: ${e?.message||"ошибка"}`);
-          window.KAMBUZ_CONTRACTS.storage.setItem(STORAGE.queue,JSON.stringify(queue));
-          // Ошибка одной записи не блокирует остальные.
+          change(task,"error",e?.message||"Ошибка синхронизации");
+          if(task.item_id)blocked.add(task.item_id);
+          errors.push((task.item_name||"Товар")+": "+(e?.message||"ошибка"));
         }
       }
       if(navigator.onLine)await loadCloudSilent();
-      state.lastSync=now();window.KAMBUZ_CONTRACTS.storage.setItem("kambuz_last_sync",state.lastSync);
       state.syncError=errors.length?errors.join("; "):null;
-      state.sync=errors.length?"🔴 Ошибка синхронизации":"🟢 Синхронизировано";
+      if(!getQueue().length&&!state.syncError&&navigator.onLine){state.lastSync=now();window.KAMBUZ_CONTRACTS.storage.setItem("kambuz_last_sync",state.lastSync)}
     }finally{state.syncing=false;updateSyncLabel()}
   }
   function toast(msg){const t=$("#toast");if(!t)return;t.textContent=msg;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2400)}
   function syncClass(){return state.sync.includes("Синхронизировано")?"ok":state.sync.includes("Ошибка")?"bad":state.sync.includes("Ожидает")?"wait":"offline"}
   function syncIcon(){const c=syncClass();return c==="ok"?"✓":c==="wait"?"◷":c==="bad"?"!":"↯"}
-  function syncShort(){const c=syncClass(),n=getQueue().length;return c==="ok"?"Онлайн":c==="wait"?`Ожидает${n?` (${n})`:""}`:c==="bad"?"Ошибка":"Офлайн"}
+  function syncShort(){const c=syncClass(),n=getQueue().length;return state.sync.includes("Подключение")||state.sync.includes("Синхронизация")?"Связь…":c==="ok"?"Онлайн":c==="wait"?`Ожидает${n?` (${n})`:""}`:c==="bad"?"Ошибка":"Офлайн"}
   function itemLabel(i){return [i.brand,i.name].filter(Boolean).join(" ").replace(/\s+/g," ").trim()||"Без названия"}
   function packLabel(i){const v=i.volume??i.weight;return v?`${fmt(v)} ${esc(i.package_unit||"")}`:""}
   function normalizedUnit(v){return String(v||"").toLowerCase().trim().replace(/\.$/,"")}
@@ -652,9 +639,11 @@
           await new Promise(resolve=>{
             const done=()=>{if(["installed","activated","redundant"].includes(candidate.state))resolve()};
             candidate.addEventListener("statechange",done);
-            setTimeout(resolve,7000);
+            setTimeout(resolve,45000);
           });
         }
+        if(candidate?.state==="installing"){toast("Обновление ещё загружается. Старые данные сохранены.");return}
+        if(candidate?.state==="redundant"){toast("Новая сборка не загрузилась полностью. Старая сохранена.");return}
         const waiting=reg.waiting||(candidate?.state==="installed"?candidate:null);
         if(waiting){
           const changed=new Promise(resolve=>{
@@ -1121,14 +1110,24 @@
     }finally{state.issuing=false}
   }
   window.CREWSTOCK_STORES_APP={snapshot:storesSnapshot,issue:issueStores};
-  window.CREWSTOCK_42_CAN_POST=()=>!state.syncing&&!state.issuing&&!getQueue().length;
+  window.CREWSTOCK_42_CAN_POST=()=>!state.syncing&&!state.connecting&&!state.issuing&&!getQueue().length;
   window.KAMBUZ_OPERATIONS={deleteOperation};
   window.addEventListener("online",async()=>{if(!hasCloudConfig){updateSyncLabel();return}state.syncError=null;state.sync="🟡 Синхронизация…";render();try{await connectCloudAndSync();toast(getQueue().length?"Связь есть, операции ещё ожидают отправки":"Связь появилась — данные синхронизированы")}catch(e){console.error(e);updateSyncLabel();toast("Данные ждут отправки — повторю при следующем подключении")}});
   document.addEventListener("visibilitychange",()=>{if(window.KAMBUZ_CONTRACTS.isContract&&document.visibilityState==="visible"&&navigator.onLine&&!state.syncing&&!state.issuing)connectCloudAndSync()});
   window.addEventListener("offline",()=>{state.syncError=null;updateSyncLabel();toast("Нет интернета — работаем офлайн")});
-  if("serviceWorker" in navigator)navigator.serviceWorker.register("service-worker.js?v=5.1.0-beta.1", {scope:"./"})
-    .then(reg=>reg.update().catch(()=>{}))
-    .catch(console.error);
+  if("serviceWorker" in navigator){
+    let registration=null,checking=false,lastCheck=0;
+    const updateNotice=()=>{
+      if(document.getElementById("cs-update-notice"))return;
+      const b=document.createElement("button");b.id="cs-update-notice";b.type="button";b.textContent="Доступно обновление · открыть после сохранения";
+      b.style.cssText="position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 4px);z-index:300000;padding:12px;border:1px solid #087e84;background:#e5f5f5;color:#12334a;border-radius:12px;font-weight:700;box-shadow:0 3px 12px #0002";
+      b.onclick=()=>{if(confirm("Сохрани незавершённые формы перед перезапуском. Локальные данные и очередь не удаляются. Открыть новую версию?"))location.reload()};document.body.appendChild(b);
+    };
+    navigator.serviceWorker.addEventListener("controllerchange",updateNotice);
+    const check=async()=>{if(!registration||!navigator.onLine||checking||Date.now()-lastCheck<60000)return;checking=true;lastCheck=Date.now();try{await registration.update()}catch(e){console.warn("Update check",e)}finally{checking=false}};
+    navigator.serviceWorker.register("service-worker.js",{scope:"./",updateViaCache:"none"}).then(reg=>{registration=reg;void check()}).catch(console.error);
+    window.addEventListener("online",check);document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")void check()});
+  }
   window.CREWSTOCK_WORK_REFRESH=()=>{if(state.tab==="home"&&!state.syncing)render()};
   load();
   window.CREWSTOCK_WORK?.sync();
