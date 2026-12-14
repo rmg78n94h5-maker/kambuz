@@ -32,7 +32,7 @@ function open(){
    await lib();const client=api.wrapClient(await api.registryClient());
    if(api.isContract&&!(await api.refresh()).some(c=>c.id===api.active.id&&c.status==="active"))throw Error("Контракт закрыт или недоступен");
    if(!api.isContract){const {data,error}=await client.from("crew_members").select("role").eq("user_id",api.owner).single();if(error||data?.role!=="admin")throw Error("Нет доступа к старому складу")}
-   async function all(table){let rows=[];for(let i=0;;i+=500){const {data,error}=await client.from(table).select("*").order("id").range(i,i+499);if(error)throw error;if(!Array.isArray(data))throw Error("Нет полного ответа сервера");rows.push(...data);if(data.length<500)return rows}}
+   async function all(table){let rows=[];for(let i=0;;i+=500){const {data,error}=await client.from(table).select("*").order(table==="operation_deletions"?"operation_id":"id").range(i,i+499);if(error)throw error;if(!Array.isArray(data))throw Error("Нет полного ответа сервера");rows.push(...data);if(data.length<500)return rows}}
    const [items,ops,deleted]=await Promise.all([all("items"),all("operations"),all("operation_deletions")]);
    const queue=[...(result.data.kambuz_pending_ops||[]),...(backup||[])];const unique=[...new Map(queue.map(x=>[JSON.stringify(x),x])).values()];
    download({...bundle(),server_review:core.review(unique,ops,deleted),server_items:items.length,server_operations:ops.length},"crewstock-reconciliation-"+Date.now()+".json");
