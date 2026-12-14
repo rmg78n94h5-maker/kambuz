@@ -25,7 +25,7 @@ function open(){
  const say=(t,error=false)=>{status.textContent=t;status.classList.toggle("error",error)};
  const query=node("textarea"),days=input("30","number"),period=select([["month","Текущий месяц"],["today","Сегодня"],["yesterday","Вчера"],["days","Последние N дней"]],"month"),scope=select([["all","Все категории"],["stores","Хозяйственные"],...core.cats.map(c=>[c,c])],"all"),search=input();
  query.rows=3;query.maxLength=500;query.placeholder="Например: хватит ли провизии на 14 дней?";days.min="1";days.max="90";search.placeholder="Необязательно: название / бренд товара";
- const controls=card(),quick=card();controls.append(node("p","Офлайн-помощник с распознаванием типовых команд. Не ChatGPT и не облачный ИИ. Использует локальный склад и журнал; ничего не списывает, не меняет цены и не отправляет поставщику.","cs42-note"),field("Запрос",query),field("Категория по умолчанию",scope),field("Горизонт / число дней",days),field("Период отчёта по умолчанию",period),field("Фильтр товара",search));
+ const controls=card(),quick=card();controls.append(node("p","Офлайн-помощник с распознаванием типовых команд. Не ChatGPT и не облачный ИИ. Распознаёт тип запроса, категорию и период; конкретный товар выбирай через фильтр. Использует локальный склад и журнал; ничего не списывает, не меняет цены и не отправляет поставщику.","cs42-note"),field("Запрос",query),field("Категория по умолчанию",scope),field("Горизонт / число дней",days),field("Период отчёта по умолчанию",period),field("Фильтр товара",search));
  const run=button("Проанализировать",()=>calculate(),"primary full");controls.append(run);
  quick.append(node("h3","Быстрые команды"));for(const q of examples)quick.append(button(q,()=>{query.value=q;calculate()},"secondary full"));
  body.append(controls,quick,result);result.append(node("small","Задай вопрос или выбери команду."));
@@ -61,8 +61,8 @@ function open(){
     result.replaceChildren(node("h3",header),...meta.map(t=>node("p",t,"cs42-note")),node("p",root.CREWSTOCK_WORK.homeSummary()||"Рабочий журнал не загружен"),node("p",root.CREWSTOCK_ASSETS.homeSummary(s.items)||"Данные имущества не загружены"),button("Чек-лист",()=>navigate(()=>root.CREWSTOCK_WORK.openTasks())),button("Температуры",()=>navigate(()=>root.CREWSTOCK_WORK.openTemperature())),button("Сроки годности",()=>navigate(()=>root.CREWSTOCK_ASSETS.openLots())),button("Неисправности",()=>navigate(()=>root.CREWSTOCK_ASSETS.openAssets())));return;
    }
    if(q.intent==="stock"){
-    const rows=selected.filter(r=>r.qty<=r.min).sort((a,b)=>a.qty===0&&b.qty!==0?-1:b.qty===0&&a.qty!==0?1:a.item.name.localeCompare(b.item.name,"ru"));
-    meta.push("На минимуме или ниже: "+rows.length+"; отсутствует: "+rows.filter(r=>r.qty===0).length+"; проверено карточек: "+selected.length+". Минимумы задаются вручную.");
+    const rows=selected.filter(r=>!q.lowOnly||r.qty<=r.min).sort((a,b)=>a.qty===0&&b.qty!==0?-1:b.qty===0&&a.qty!==0?1:a.item.name.localeCompare(b.item.name,"ru"));
+    meta.push("На минимуме или ниже: "+selected.filter(r=>r.qty<=r.min).length+"; отсутствует: "+selected.filter(r=>r.qty===0).length+"; проверено карточек: "+selected.length+". Минимумы задаются вручную.");
     if(a.counts.invalid)meta.push("Карточек с некорректным остатком в выбранных категориях: "+a.counts.invalid);
     renderTable(header,meta,["Товар","Раздел","Остаток","Ед.","Минимум"],rows.map(r=>[name(r.item),r.item.category,fmt(r.qty),r.item.unit,fmt(r.min)]));return;
    }
@@ -71,6 +71,7 @@ function open(){
     const known=needed.filter(r=>r.estimate!=null),unknown=needed.length-known.length;
     meta.push("Горизонт: "+q.days+" дн.; до 30 завершённых дней истории ("+a.sample+"). Расход без списаний; посуда и инвентарь — только минимум. Не учитываются будущие поставки и изменения экипажа.");
     meta.push(a.sample<3?"Менее 3 дней: только минимальные остатки.":"Нужное количество: максимум расхода на период и минимума минус остаток; несовместимые единицы исключены из прогноза.");
+    meta.push("Позиций без измеримого среднесуточного расхода: "+selected.filter(r=>!(r.rate>0)).length+". Нулевой расход не подтверждает, что запас достаточен.");
     meta.push("Рекомендовано пополнить "+needed.length+" поз.; ориентир по текущим известным ценам: "+money(known.reduce((n,r)=>n+r.estimate,0))+"; без цены: "+unknown+". Это не предложение поставщика.");
     if(a.counts.invalid)meta.push("Исключено карточек с некорректным остатком: "+a.counts.invalid);
     const actions=[];
@@ -81,7 +82,7 @@ function open(){
      meta.push("IMPA по локальным привязкам: "+plan.add.length+" новых кодов, "+plan.unlinked.length+" без действующей связи, "+plan.existing.length+" уже в черновике. Привязки могут быть устаревшими.");
      if(plan.add.length)actions.push(button("Предпросмотр черновика IMPA",()=>{
       const preview=card();preview.append(node("h3","К добавлению в IMPA"));for(const i of plan.add)preview.append(node("p",i.code+" · "+(i.ru||i.name)+" · "+fmt(i.qty)+" "+i.uom));
-      preview.append(button("Добавить подтверждённые коды",()=>{try{if(!root.confirm("Добавить эти "+plan.add.length+" кодов в черновик? Это не отправка заказа. Проверь фасовку и актуальность расчёта."))return;const count=root.KAMBUZ_IMPA.appendSuggested(plan.add);calculate();say("Добавлено "+count+" кодов в черновик IMPA.")}catch(e){say(e.message,true)}},"primary full"));result.append(preview)
+      preview.append(button("Добавить подтверждённые коды",()=>{try{if(!root.confirm("Добавить эти "+plan.add.length+" кодов в черновик? Это не отправка заказа. Проверь фасовку и актуальность расчёта."))return;const latest=snap();const fresh=core.analyze(latest,api.active,q);const verified=fresh.rows.filter(r=>r.need>0&&r.item.category!=="Продукты"&&(!filter||core.norm(name(r.item)).includes(filter)));const current=read("kambuz_stores_impa_links_v43");const freshLinks=current?.owner===api.owner&&current.contract===api.active.id&&Array.isArray(current.links)?current.links:[];const next=root.CREWSTOCK_STORES_CORE.orderPlan(verified,freshLinks,catalog,root.KAMBUZ_IMPA.getDraft());const fingerprint=p=>JSON.stringify(p.map(i=>[i.code,i.uom,i.qty]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))));if(fingerprint(next.add)!==fingerprint(plan.add))throw Error("Расчёт изменился. Нажми «Проанализировать» заново.");const count=root.KAMBUZ_IMPA.appendSuggested(next.add);calculate();say("Добавлено "+count+" кодов в черновик IMPA.")}catch(e){say(e.message,true)}},"primary full"));result.append(preview)
      }));
      actions.push(button("Открыть черновик IMPA",()=>navigate(()=>root.KAMBUZ_IMPA.openDraft())));
     }
@@ -93,6 +94,7 @@ function open(){
     const rows=selected.filter(r=>r.trend).sort((a,b)=>(b.prior7?b.last7/b.prior7:Infinity)-(a.prior7?a.last7/a.prior7:Infinity));
     renderTable(header,meta,["Товар","Ед.","Предыдущие 7 дн.","Последние 7 дн.","Изменение"],rows.map(r=>[name(r.item),r.item.unit,fmt(r.prior7),fmt(r.last7),r.prior7?fmt((r.last7/r.prior7-1)*100)+"%":"Новый расход"]));return;
    }
+   if(a.from>a.to)meta.push("Выбранный период предшествует началу доступной истории.");
    meta.push("Период: "+a.from+" — "+a.to+". Известные расходы (потребление и списание): "+money(a.cost)+". Без цены: "+a.missing+"; без карточки: "+a.counts.unknown+"; несовместимых единиц: "+a.counts.unitMismatch+".");
    if(a.limit!=null)meta.push("Лимит провизии за период: "+money(a.limit)+"; остаток по известным ценам: "+money(a.limit-a.cost)+". Постоянная численность экипажа и суточный бюджет из карточки контракта.");
    else if(q.intent==="budget")meta.push("Лимит не рассчитан: выбери только провизию и задай численность / дневной бюджет в контракте. Для хозснабжения лимиты пока не настроены.");

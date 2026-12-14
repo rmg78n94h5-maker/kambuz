@@ -32,18 +32,18 @@ function parse(q,defaults={}){
  let period=/сегодня/.test(s)?"today":/вчера/.test(s)?"yesterday":matches.length?"days":/за месяц|этот месяц|текущ.*месяц/.test(s)?"month":defaults.period||"month";
  // Explicit unsupported temporal references must not silently change the time range.
  if(/до следующ|до порта|следующ.*порт|до конца рейса|к [0-9]|с [0-9]|прошл.*месяц|прошл.*недел|за весь контракт/.test(s))throw Error("Укажи число дней или выбери период в настройках. Дата порта / рейса автоматически неизвестна.");
- return {intent:intents[0],scope:selected,days,period};
+ return {intent:intents[0],scope:selected,days,period,lowOnly:/заканчива|дефицит|не хватает|минимум/.test(s)};
 }
 function analyze(snapshot,contract,request,at=new Date()){
  const today=day(at),{scope,days,intent}=request,items=snapshot.items.filter(i=>scope.includes(i.category)),byId=new Map(items.map(i=>[i.id,i]));
- const allOps=snapshot.ops||[],earliest=allOps.map(o=>day(o.created_at)).filter(Boolean).sort()[0];
+ const allOps=snapshot.ops||[],itemIds=new Set(snapshot.items.map(i=>i.id)),earliest=allOps.map(o=>day(o.created_at)).filter(Boolean).sort()[0];
  const start=contract.start_date||earliest||today,history=Math.max(0,Math.round((Date.parse(today)-Date.parse(start))/86400000)),sample=Math.min(30,history);
  const recentFrom=dateAdd(today,-sample),from=request.period==="today"?today:request.period==="yesterday"?dateAdd(today,-1):request.period==="days"?dateAdd(today,1-days):today.slice(0,7)+"-01",to=request.period==="yesterday"?dateAdd(today,-1):today;
  const rangeStart=from<start?start:from,rows=[],counts={unknown:0,unitMismatch:0,invalid:0};
  const groups=new Map(items.map(i=>[i.id,{item:i,recent:0,last7:0,prior7:0,used:0,written:0,cost:0,missing:0,bad:0}]));
  for(const o of allOps){
   if(!["consumption","writeoff"].includes(o.type))continue;const dt=day(o.created_at);if(!dt||dt<start||dt>today)continue;
-  const g=groups.get(o.item_id);if(!g){if(!snapshot.items.some(i=>i.id===o.item_id)&&dt>=rangeStart&&dt<=to)counts.unknown++;continue}
+  const g=groups.get(o.item_id);if(!g){if(!itemIds.has(o.item_id)&&dt>=rangeStart&&dt<=to)counts.unknown++;continue}
   const quantity=Number(o.quantity),same=o.unit===g.item.unit&&finite(o.quantity)&&quantity>=0;
   if(dt>=rangeStart&&dt<=to){if(same)g[o.type==="consumption"?"used":"written"]+=quantity;else counts.unitMismatch++;
    if(finite(o.cost_total_rub)&&Number(o.cost_total_rub)>=0)g.cost+=Number(o.cost_total_rub);else g.missing++;
@@ -55,8 +55,8 @@ function analyze(snapshot,contract,request,at=new Date()){
   if(dt>=dateAdd(today,-7))g.last7+=quantity;else if(dt>=dateAdd(today,-14))g.prior7+=quantity;
  }
  for(const g of groups.values()){
-  const i=g.item;if(!finite(i.qty)||Number(i.qty)<0){counts.invalid++;continue}
-  const qty=Number(i.qty),min=finite(i.min_qty)?Math.max(0,Number(i.min_qty)):0;
+  const i=g.item;if(!finite(i.qty)||Number(i.qty)<0){counts.invalid++;if(!["report","budget"].includes(intent))continue}
+  const qty=finite(i.qty)&&Number(i.qty)>=0?Number(i.qty):0,min=finite(i.min_qty)?Math.max(0,Number(i.min_qty)):0;
   const durable=["Посуда","Инвентарь"].includes(i.category),rate=sample>=3&&!durable&&!g.bad?g.recent/sample:null;
   const need=round(Math.max(0,Math.max(min,(rate||0)*days)-qty),i.unit);
   const trend=history>=14&&!g.bad&&!durable&&g.last7>0&&(g.prior7===0||g.last7>=g.prior7*1.5);

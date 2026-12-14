@@ -1,5 +1,5 @@
 (() => {
-  const APP_VERSION = "4.5.0-beta.1";
+  const APP_VERSION = "5.0.0-beta.1";
   const CATEGORIES = ["Химия","Хозтовары","Посуда","Инвентарь","Продукты"];
   const UNITS = ["шт.","бут.","упак.","рулон","пачка","кг","г","л","мл","компл."];
   const WRITE_OFF_REASONS = ["Брак","Повреждение","Протечка","Разбилось","Просрочено","Потеряно","Выброшено","Ошибка поставки","Другое"];
@@ -384,6 +384,7 @@
       <small>Последняя подтверждённая полная синхронизация: ${esc(syncText)}</small>
       <div class="cs41-buttons"><button class="secondary compact" data-action="sync-panel">Проверить синхронизацию</button><button class="secondary compact" data-action="cs41-backup">Резервная копия</button></div>
     </div>
+    <div class="cs41-panel"><b>✦ CrewStock Assistant</b><small>Остатки, прогноз, закупки, расходы и рабочие задачи · офлайн</small><button class="primary full" data-action="cs50-assistant">Спросить помощника</button></div>
     <div class="cs41-panel"><b>Рабочий день мессмана</b><small>${esc(window.CREWSTOCK_WORK?.homeSummary()||"Графики уборок, санитарная обработка, бельё и замеры")}</small><button class="primary full" data-action="cs45-tasks">Мой чек-лист</button><div class="cs41-buttons"><button class="secondary compact" data-action="cs45-temperature">Температуры</button><button class="secondary compact" data-action="cs45-sanitation">Санитарный журнал</button><button class="secondary compact" data-action="cs45-linen">Смена белья</button><button class="secondary compact" data-action="cs45-handover">Передача дел</button></div></div>
     <div class="cs41-panel"><b>Партии и имущество</b><small>Сроки годности, состояние оборудования, возвратный инвентарь</small>${window.CREWSTOCK_ASSETS?.homeSummary(state.items)?`<small>${esc(window.CREWSTOCK_ASSETS.homeSummary(state.items))}</small>`:""}<div class="cs41-buttons"><button class="secondary compact" data-action="cs44-lots">Сроки годности</button><button class="secondary compact" data-action="cs44-assets">Оборудование</button><button class="primary compact" data-action="cs44-loans">Выдача / возврат белья</button></div></div>
     <div class="cs41-panel"><b>Хозяйственное снабжение</b><small>Химия, расходники, посуда и инвентарь</small><button class="primary full" data-action="cs43-issue">Выдача по каютам</button><div class="cs41-buttons"><button class="secondary compact" data-action="cs43-forecast">Заявка IMPA</button><button class="secondary compact" data-action="cs43-journal">Журнал выдачи</button><button class="secondary compact" data-action="cs43-costs">Расходы</button><button class="secondary compact" data-action="cs43-links">Связи IMPA</button></div></div>
@@ -517,6 +518,7 @@
       </div>
       <div class="more-section-title"><span>Рабочие журналы</span></div>
       <div class="menu-list maritime-menu">
+        <button data-action="cs50-assistant"><span class="menu-icon">✦</span><div><b>CrewStock Assistant</b><small>Офлайн-анализ, заявки и отчёты</small></div><i>›</i></button>
         <button data-action="cs45-tasks"><span class="menu-icon">✓</span><div><b>Рабочий чек-лист</b><small>Ежедневные и генеральные уборки</small></div><i>›</i></button>
         <button data-action="cs45-temperature"><span class="menu-icon">℃</span><div><b>Журнал температур</b><small>Замеры и корректирующие действия</small></div><i>›</i></button>
         <button data-action="cs45-sanitation"><span class="menu-icon">☷</span><div><b>Санитарная обработка</b><small>График и отметки выполнения</small></div><i>›</i></button>
@@ -567,6 +569,7 @@
       state.category=["Продукты","Химия","Хозтовары","Посуда","Инвентарь"][idx]||"Все";
       state.query="";state.stockFilters=defaultStockFilters();saveStockFilters();state.tab="stock";render();
     }
+    else if(a==="cs50-assistant")window.CREWSTOCK_ASSISTANT?.open();
     else if(a==="cs45-tasks")window.CREWSTOCK_WORK?.openTasks();
     else if(a==="cs45-sanitation")window.CREWSTOCK_WORK?.openTasks("sanitation");
     else if(a==="cs45-linen")window.CREWSTOCK_WORK?.openTasks("linen");
@@ -1146,7 +1149,7 @@
   window.addEventListener("online",async()=>{if(!hasCloudConfig){updateSyncLabel();return}state.syncError=null;state.sync="🟡 Синхронизация…";render();try{await connectCloudAndSync();toast(getQueue().length?"Связь есть, операции ещё ожидают отправки":"Связь появилась — данные синхронизированы")}catch(e){console.error(e);updateSyncLabel();toast("Данные ждут отправки — повторю при следующем подключении")}});
   document.addEventListener("visibilitychange",()=>{if(window.KAMBUZ_CONTRACTS.isContract&&document.visibilityState==="visible"&&navigator.onLine&&!state.syncing&&!state.issuing)connectCloudAndSync()});
   window.addEventListener("offline",()=>{state.syncError=null;updateSyncLabel();toast("Нет интернета — работаем офлайн")});
-  if("serviceWorker" in navigator)navigator.serviceWorker.register("service-worker.js?v=4.5.0-beta.1", {scope:"./"})
+  if("serviceWorker" in navigator)navigator.serviceWorker.register("service-worker.js?v=5.0.0-beta.1", {scope:"./"})
     .then(reg=>reg.update().catch(()=>{}))
     .catch(console.error);
   window.CREWSTOCK_WORK_REFRESH=()=>{if(state.tab==="home"&&!state.syncing)render()};
