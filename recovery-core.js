@@ -3,7 +3,7 @@
 "use strict";
 const KEYS=["kambuz_items","kambuz_ops","kambuz_pending_ops"];
 const object=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
-const number=x=>x!==null&&x!==""&&Number.isFinite(Number(x));
+const number=x=>(typeof x==="number"||typeof x==="string"&&x.trim()!=="")&&Number.isFinite(Number(x));
 function parse(key,raw){
  if(raw===null)return null;
  const rows=JSON.parse(raw);
@@ -25,16 +25,16 @@ function review(queue,ops,deleted=[]){
  const byId=new Map(ops.map(o=>[o.id,o])),tomb=new Set(deleted.map(o=>o.operation_id||o.id));
  return queue.map(q=>{const kind=q.kind||"operation",known=byId.get(q.id);let status="Требуется ручная сверка";if(kind==="operation"&&known){status=known.item_id===q.item_id&&known.type===q.type&&known.unit===q.unit&&Number(known.quantity)===Number(q.quantity)?"ID и основные поля совпадают":"Конфликт данных по ID"}else if(kind==="operation"&&tomb.has(q.id))status="Операция ранее удалена";else if(kind==="operation")status="Нет в доступном журнале";else if(kind==="operation_delete"&&tomb.has(q.operation_id))status="Удаление учтено";return {task:q,status}});
 }
-function replaceSnapshot(store,before,items,ops){
- const values={[KEYS[0]]:JSON.stringify(items),[KEYS[1]]:JSON.stringify(ops),[KEYS[2]]:"[]"};
- for(const k of KEYS){parse(k,values[k]);if(store.getItem(k)!==before[k])throw Error("Хранилище изменилось. Повтори проверку.")}
+function writeBatch(store,values,before=Object.fromEntries(Object.keys(values).map(k=>[k,store.getItem(k)]))){
+ for(const k of Object.keys(values)){if(KEYS.includes(k))parse(k,values[k]);if(store.getItem(k)!==before[k])throw Error("Хранилище изменилось. Повтори проверку.")}
  const done=[];
- try{for(const k of KEYS){store.setItem(k,values[k]);done.push(k)}}catch(e){
+ try{for(const k of Object.keys(values)){store.setItem(k,values[k]);done.push(k)}}catch(e){
   let rollback=true;for(const k of done.reverse())try{if(before[k]===null)store.removeItem(k);else store.setItem(k,before[k])}catch{rollback=false}
   throw Error(rollback?"Восстановление не выполнено: исходные данные сохранены.":"Ошибка хранилища и отката. Используй аварийный файл, не продолжай работу.");
  }
  return true;
 }
-const api={KEYS,parse,inspect,checksum,review,replaceSnapshot};
+function replaceSnapshot(store,before,items,ops){return writeBatch(store,{[KEYS[0]]:JSON.stringify(items),[KEYS[1]]:JSON.stringify(ops),[KEYS[2]]:"[]"},before)}
+const api={KEYS,parse,inspect,checksum,review,replaceSnapshot,writeBatch};
 if(typeof module!=="undefined"&&module.exports)module.exports=api;if(root)root.CREWSTOCK_RECOVERY_CORE=api;
 })(typeof window!=="undefined"?window:null);

@@ -1,4 +1,5 @@
 (() => {
+  if(window.CREWSTOCK_RECOVERY?.blocked)return;
   'use strict';
   const VERSION = '1.8.0';
   const KEYS = { items:'kambuz_items', queue:'kambuz_pending_ops' };

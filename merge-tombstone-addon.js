@@ -1,4 +1,5 @@
 (() => {
+  if(window.CREWSTOCK_RECOVERY?.blocked)return;
   'use strict';
   const ITEMS='kambuz_items', QUEUE='kambuz_pending_ops', MARK='kambuz_merge_tombstone_reload';
   const cfg=window.KAMBUZ_CONTRACTS.config||{};

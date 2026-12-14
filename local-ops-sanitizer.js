@@ -1,4 +1,5 @@
 (() => {
+  if(window.CREWSTOCK_RECOVERY?.blocked)return;
   'use strict';
   const VERSION = '1.9.1';
   const OPS_KEY = 'kambuz_ops';

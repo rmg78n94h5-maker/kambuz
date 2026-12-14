@@ -1,5 +1,6 @@
 (() => {
-  const APP_VERSION = "5.1.3-beta.1";
+  if(window.CREWSTOCK_RECOVERY?.blocked){window.CREWSTOCK_RECOVERY.open();return}
+  const APP_VERSION = "5.1.4-beta.1";
   const CATEGORIES = ["Химия","Хозтовары","Посуда","Инвентарь","Продукты"];
   const UNITS = ["шт.","бут.","упак.","рулон","пачка","кг","г","л","мл","компл."];
   const WRITE_OFF_REASONS = ["Брак","Повреждение","Протечка","Разбилось","Просрочено","Потеряно","Выброшено","Ошибка поставки","Другое"];
@@ -108,7 +109,7 @@
       subscribe();
     }catch(e){console.error(e);state.syncError=e?.message||"Не удалось связаться с облаком";state.sync="🔴 Ошибка синхронизации"}finally{state.connecting=false;render()}
   }
-  function safeParse(key,fallback){try{return JSON.parse(window.KAMBUZ_CONTRACTS.storage.getItem(key)||"null")??fallback}catch{return fallback}}
+  function safeParse(key,fallback){const raw=window.KAMBUZ_CONTRACTS.storage.getItem(key);if(window.CREWSTOCK_RECOVERY_CORE?.KEYS.includes(key))return window.CREWSTOCK_RECOVERY_CORE.parse(key,raw)??fallback;try{return JSON.parse(raw||"null")??fallback}catch{return fallback}}
   function loadLocal(){
     state.items=safeParse(STORAGE.items,seed);
     state.ops=safeParse(STORAGE.ops,[]);
@@ -807,11 +808,12 @@
   }
   async function persistOperation(i,type,quantity,previous_qty,new_qty,reason=null,comment=null,stamp=now()){
     const op={id:uid(),item_id:i.id,item_name:itemLabel(i),type,quantity,reason,comment,user_name:state.user,unit:i.unit,previous_qty,new_qty,target_qty:type==="adjustment"?new_qty:null,created_at:stamp,pending:hasCloudConfig};
-    i.qty=new_qty;state.ops.unshift(op);
-    if(!hasCloudConfig){saveLocal();render();return {queued:false}}
-    const queue=getQueue();queue.push({...op,kind:"operation",status:"pending"});
-    window.KAMBUZ_CONTRACTS.storage.setItem(STORAGE.queue,JSON.stringify(queue));
-    saveLocal();render();updateSyncLabel();
+    const queue=getQueue();if(hasCloudConfig)queue.push({...op,kind:"operation",status:"pending"});
+    const nextItems=state.items.map(x=>x.id===i.id?{...x,qty:new_qty}:x),nextOps=[op,...state.ops];
+    const values={[STORAGE.queue]:JSON.stringify(queue),[STORAGE.items]:JSON.stringify(nextItems),[STORAGE.ops]:JSON.stringify(nextOps)};
+    window.CREWSTOCK_RECOVERY_CORE.writeBatch(window.KAMBUZ_CONTRACTS.storage,values);
+    i.qty=new_qty;state.items=nextItems;state.ops=nextOps;
+    render();updateSyncLabel();if(!hasCloudConfig)return {queued:false};
     if(!navigator.onLine){toast("Сохранено без интернета — отправлю позже");return {queued:true}}
     try{await ensureCloud();await syncPending();return {queued:getQueue().some(x=>x.id===op.id)}}catch(e){console.error(e);updateSyncLabel();toast("Сохранено на телефоне — синхронизирую позже");return {queued:true}}
   }

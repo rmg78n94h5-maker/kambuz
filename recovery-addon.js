@@ -33,10 +33,15 @@ function open(){
    if(api.isContract&&!(await api.refresh()).some(c=>c.id===api.active.id&&c.status==="active"))throw Error("Контракт закрыт или недоступен");
    if(!api.isContract){const {data,error}=await client.from("crew_members").select("role").eq("user_id",api.owner).single();if(error||data?.role!=="admin")throw Error("Нет доступа к старому складу")}
    async function all(table){let rows=[];for(let i=0;;i+=500){const {data,error}=await client.from(table).select("*").order("id").range(i,i+499);if(error)throw error;if(!Array.isArray(data))throw Error("Нет полного ответа сервера");rows.push(...data);if(data.length<500)return rows}}
-   const [items,ops]=await Promise.all([all("items"),all("operations")]);
+   const [items,ops,deleted]=await Promise.all([all("items"),all("operations"),all("operation_deletions")]);
    const queue=[...(result.data.kambuz_pending_ops||[]),...(backup||[])];const unique=[...new Map(queue.map(x=>[JSON.stringify(x),x])).values()];
-   download({...bundle(),server_review:core.review(unique,ops),server_items:items.length,server_operations:ops.length},"crewstock-reconciliation-"+Date.now()+".json");
+   download({...bundle(),server_review:core.review(unique,ops,deleted),server_items:items.length,server_operations:ops.length},"crewstock-reconciliation-"+Date.now()+".json");
    if(!root.confirm("Сервер: "+items.length+" карточек, "+ops.length+" операций. Файл сверки сформирован. Заменить локальный снимок и очистить рабочую очередь? Неотправленные операции останутся в сохранённых файлах."))return;
+   // Keep the quarantined data inside the contract as well as in the exported file.
+   const archive={...bundle(),server_review:core.review(unique,ops,deleted)};
+   const archiveKey="kambuz_recovery_archive_v514";
+   if(original.getItem(archiveKey)!==null)throw Error("Уже есть аварийный архив. Сохрани его отдельно перед повторным восстановлением.");
+   original.setItem(archiveKey,JSON.stringify(archive));
    core.replaceSnapshot(original,result.raw,items,ops);
    original.removeItem("kambuz_last_clean_sync");root.location.reload();
   }catch(e){status.textContent=e.message||"Восстановление не выполнено"}finally{busy=false}
