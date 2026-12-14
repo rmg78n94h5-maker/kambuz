@@ -60,7 +60,7 @@
     render();
     if(!hasCloudConfig){updateSyncLabel();return}
     if(!navigator.onLine){updateSyncLabel();return}
-    await connectCloudAndSync();
+    scheduleSync();
   }
   function loadSupabaseLibrary(){return window.CREWSTOCK_OFFLINE.library()}
   async function ensureCloud(){
@@ -107,20 +107,26 @@
   function saveLocal(){
     window.CREWSTOCK_RECOVERY_CORE.writeBatch(window.KAMBUZ_CONTRACTS.storage,{[STORAGE.items]:JSON.stringify(state.items),[STORAGE.ops]:JSON.stringify(state.ops)});
   }
+  let queueRaw,queueCached=[];
   function getQueue(){
-    const raw=safeParse(STORAGE.queue,[]);
-    return raw.map(x=>x.kind?x:{...x,kind:"operation",status:x.status||"pending"});
+    const raw=window.KAMBUZ_CONTRACTS.storage.getItem(STORAGE.queue);
+    if(raw!==queueRaw){queueCached=(window.CREWSTOCK_RECOVERY_CORE.parse(STORAGE.queue,raw)||[]).map(x=>x.kind?x:{...x,kind:"operation",status:x.status||"pending"});queueRaw=raw}
+    return queueCached.map(x=>({...x,...(x.item?{item:{...x.item}}:{})}));
   }
   function setQueue(q){window.KAMBUZ_CONTRACTS.storage.setItem(STORAGE.queue,JSON.stringify(q));updateSyncLabel()}
   function pendingForItem(itemId){return getQueue().filter(x=>x.item_id===itemId&&x.status!=="done").length}
-  function queueItemUpsert(item){
+  function queueItemIn(q,item){
     if(!hasCloudConfig)return;
-    const q=getQueue();
     const payload=Object.fromEntries(ITEM_FIELDS.filter(k=>item[k]!==undefined).map(k=>[k,item[k]]));
     const existing=q.find(x=>x.kind==="item_upsert"&&x.item_id===item.id);
     if(existing){existing.item=payload;existing.status="pending";existing.error=null}
-    else q.unshift({id:`item:${item.id}`,kind:"item_upsert",item_id:item.id,item_name:itemLabel(item),item:payload,status:"pending",created_at:now()});
-    setQueue(q);
+    else q.unshift({id:"item:"+item.id,kind:"item_upsert",item_id:item.id,item_name:itemLabel(item),item:payload,status:"pending",created_at:now()});
+  }
+  function queueItemUpsert(item){const q=getQueue();queueItemIn(q,item);setQueue(q)}
+  function commitCatalogue(items,changed){
+    const queue=getQueue();for(const item of changed)queueItemIn(queue,item);
+    window.CREWSTOCK_RECOVERY_CORE.writeBatch(window.KAMBUZ_CONTRACTS.storage,{[STORAGE.queue]:JSON.stringify(queue),[STORAGE.items]:JSON.stringify(items)});
+    state.items=items;updateSyncLabel();scheduleSync();
   }
   function applyPendingOverlay(cloudItems,queue=getQueue()){
     const localMap=new Map((state.items||[]).map(i=>[i.id,{...i}]));
@@ -128,6 +134,7 @@
     const cloudIds=new Set(map.keys());
     for(const [id,item] of localMap){if(!map.has(id))map.set(id,{...item})}
     for(const task of queue){
+      if(task.kind==="item_upsert"){const existing=map.get(task.item_id);if(existing)map.set(task.item_id,{...existing,...task.item,qty:existing.qty});continue}
       if(task.kind!=="operation")continue;
       const item=map.get(task.item_id);if(!item)continue;
       if(cloudIds.has(task.item_id)){
@@ -674,7 +681,7 @@
     const clean=window.KAMBUZ_CONTRACTS.storage.getItem("kambuz_last_clean_sync");const last=clean?new Date(clean).toLocaleString("ru-RU"):"не подтверждена в версии 4.1";
     const rows=queue.map(o=>{const isItem=o.kind==="item_upsert",isDelete=o.kind==="operation_delete";const bad=o.status==="error";const descr=isItem?"Создание/обновление товара":isDelete?`Удаление расхода · возврат ${fmt(o.quantity)} ${esc(o.unit||"")}`:`${esc(labelType(o.type))} · ${fmt(o.quantity)} ${esc(o.unit||"")}`;return `<div class="sync-queue-row ${bad?"queue-error":""}"><div><b>${esc(o.item_name||"Товар")}</b><small>${descr}${bad?` · ${esc(o.error||"Ошибка")}`:""}</small></div><span>${bad?"!":"◷"}</span></div>`}).join("");
     const el=modal("Синхронизация",`<div class="sync-panel-state ${syncClass()}"><b>${esc(state.sync)}</b><small>${state.syncError?esc(state.syncError):`Последняя полная синхронизация: ${esc(last)}`}</small></div><div class="compact-title"><b>В очереди: ${queue.length}</b></div><div class="sync-queue">${rows||'<div class="empty small">Очередь пуста</div>'}</div><button class="primary full" id="sync-now" ${!navigator.onLine?'disabled':''}>Синхронизировать сейчас</button>`);
-    el.querySelector("#sync-now").onclick=async()=>{state.syncError=null;updateSyncLabel();try{if(!await ensureCloud())throw Error("Нет соединения");await syncPending(false);if(!await loadCloudSilent())throw Error("Связь потеряна");el.remove();toast(getQueue().length?"Есть неотправленные задачи — проверь очередь":"Синхронизация завершена")}catch(e){console.error(e);render();el.remove();syncPanel()}};
+    el.querySelector("#sync-now").onclick=async()=>{if(state.connecting||state.syncing){toast("Синхронизация уже выполняется");return}autoSync.cancel();const b=el.querySelector("#sync-now");b.disabled=true;try{await connectCloudAndSync();el.remove();toast(state.syncError?"Данные сохранены локально. Проверь связь.":getQueue().length?"Есть неотправленные задачи — проверь очередь":"Синхронизация завершена")}finally{b.disabled=false}};
   }
 
   function modal(title,body,wide=false){
@@ -702,10 +709,10 @@
     </form>`);
     el.querySelector("form").onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));const payload={name:f.name.trim(),brand:f.brand.trim()||null,barcode:item?.barcode||null,category:f.category,subcategory:f.subcategory.trim()||null,volume:f.volume?Number(f.volume):null,package_unit:f.package_unit.trim()||null,unit:f.unit,min_qty:Number(f.min_qty||0),location:f.location.trim()||"Основной склад",notes:f.notes.trim()||null,updated_at:now()};
       try{
-        let saved;
-        if(isEdit){Object.assign(item,payload);saved=item}else{saved={id:uid(),qty:0,...payload};state.items.push(saved)}
-        saveLocal();queueItemUpsert(saved);el.remove();render();toast(navigator.onLine?"Товар сохранён — синхронизирую":"Товар сохранён офлайн — ожидает синхронизации");
-        scheduleSync();
+        const current=isEdit?state.items.find(x=>x.id===item.id):null;
+        if(isEdit&&!current)throw Error("Карточка больше не существует");
+        const saved={...(current||{id:uid(),qty:0}),...payload};
+        commitCatalogue(isEdit?state.items.map(x=>x.id===saved.id?saved:x):[...state.items,saved],[saved]);el.remove();toast("Товар сохранён на устройстве");
       }catch(err){console.error(err);toast("Не удалось сохранить товар")}
     };
   }
@@ -797,6 +804,8 @@
     el.querySelector("form").onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));const q=Number(f.quantity||0);if(!Number.isFinite(q)||q<0||(!isAdjustment&&q<=0)){toast("Укажи количество");return}const prev=Number(i.qty);let next=prev;if(type==="receipt")next=prev+q;else if(type==="adjustment")next=q;else next=prev-q;if(next<0){toast(`Недостаточный остаток: доступно ${fmt(prev)} ${i.unit}`);return}try{await persistOperation(i,type,type==="adjustment"?Math.abs(next-prev):q,prev,next,f.reason||null,f.comment||null);el.remove();await reload();toast("Операция сохранена")}catch(err){console.error(err);toast("Ошибка операции")}};
   }
   async function persistOperation(i,type,quantity,previous_qty,new_qty,reason=null,comment=null,stamp=now()){
+    const current=state.items.find(x=>x.id===i.id);
+    if(!current||current.unit!==i.unit||Number(current.qty)!==Number(previous_qty)||!Number.isFinite(new_qty)||new_qty<0)throw Error("Остаток изменился. Открой карточку заново.");
     const op={id:uid(),item_id:i.id,item_name:itemLabel(i),type,quantity,reason,comment,user_name:state.user,unit:i.unit,previous_qty,new_qty,target_qty:type==="adjustment"?new_qty:null,created_at:stamp,pending:hasCloudConfig};
     const queue=getQueue();if(hasCloudConfig)queue.push({...op,kind:"operation",status:"pending"});
     const nextItems=state.items.map(x=>x.id===i.id?{...x,qty:new_qty}:x),nextOps=[op,...state.ops];
@@ -852,9 +861,19 @@
   }
   function guessStockUnit(x,cat){if(cat==="Химия")return "бут.";if(String(x.subcategory||"").toLowerCase().includes("бумаг"))return "рулон";return "шт."}
   async function runImport(rows,el){
-    try{let added=0,updated=0,skipped=0;const processed=new Set();for(const row of rows){const key=row.barcode?`b:${row.barcode}`:`n:${(row.brand||"").toLowerCase()}|${row.name.toLowerCase()}`;if(processed.has(key)){skipped++;continue}processed.add(key);const existing=row.barcode?state.items.find(i=>i.barcode===row.barcode):state.items.find(i=>(i.brand||"").toLowerCase()===(row.brand||"").toLowerCase()&&String(i.name||"").toLowerCase()===row.name.toLowerCase());if(cloudEnabled){if(existing){const {error}=await sb.from("items").update(row).eq("id",existing.id);if(error)throw error;updated++}else{const {error}=await sb.from("items").insert({...row,qty:0});if(error)throw error;added++}}else{if(existing){Object.assign(existing,row);updated++}else{state.items.push({id:uid(),qty:0,...row});added++}}}if(!cloudEnabled)saveLocal();el.remove();await reload();toast(`Добавлено ${added}, обновлено ${updated}${skipped?`, пропущено дублей ${skipped}`:""}`)}catch(e){console.error(e);toast(`Ошибка импорта: ${e.message||"проверь структуру базы"}`)}
+    try{
+      let added=0,updated=0,skipped=0;
+      const processed=new Set(),items=state.items.map(i=>({...i})),changed=[];
+      for(const row of rows){
+        const key=row.barcode?"b:"+row.barcode:"n:"+(row.brand||"").toLowerCase()+"|"+row.name.toLowerCase();
+        if(processed.has(key)){skipped++;continue}processed.add(key);
+        const existing=row.barcode?items.find(i=>i.barcode===row.barcode):items.find(i=>(i.brand||"").toLowerCase()===(row.brand||"").toLowerCase()&&String(i.name||"").toLowerCase()===row.name.toLowerCase());
+        if(existing){Object.assign(existing,row);changed.push(existing);updated++}
+        else{const item={id:uid(),qty:0,...row};items.push(item);changed.push(item);added++}
+      }
+      commitCatalogue(items,changed);el.remove();toast("Добавлено "+added+", обновлено "+updated+(skipped?", пропущено дублей "+skipped:"")+" · сохранено локально");
+    }catch(e){console.error(e);toast("Ошибка импорта: "+(e.message||"проверь структуру базы"))}
   }
-
   async function scanBarcode(mode="quick"){
     const el=modal("Сканировать штрихкод",`<div class="scanner"><video id="scanner-video" playsinline muted></video><div class="scan-frame"></div><p id="scan-status">Наведи камеру на штрихкод</p><div class="field"><label>Или введи вручную</label><div class="manual-barcode"><input id="manual-code" inputmode="numeric"><button class="primary" id="manual-find">Найти</button></div></div></div>`);
     const finish=code=>{const normalized=normalizeBarcode(code);if(!normalized){toast("Введи штрихкод");return}stopScanner(el);el.remove();const item=state.items.find(i=>i.barcode===normalized);if(!item){unknownBarcode(normalized,mode);return}if(mode==="search"){state.tab="stock";state.query=item.barcode;render()}else quickScannedItem(item)};
@@ -1110,7 +1129,7 @@
     try{return await persistOperation(i,"consumption",amount,Number(i.qty),Math.round((Number(i.qty)-amount)*1e9)/1e9,null,comment,stamp)}finally{state.issuing=false}
   }
   window.KAMBUZ_OPERATIONS={deleteOperation,datedFoodExpense};
-  window.addEventListener("online",async()=>{if(!hasCloudConfig){updateSyncLabel();return}state.syncError=null;state.sync="🟡 Синхронизация…";render();try{await connectCloudAndSync();toast(getQueue().length?"Связь есть, операции ещё ожидают отправки":"Связь появилась — данные синхронизированы")}catch(e){console.error(e);updateSyncLabel();toast("Данные ждут отправки — повторю при следующем подключении")}});
+  window.addEventListener("online",()=>{state.syncError=null;updateSyncLabel();scheduleSync()});
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")scheduleSync();else autoSync.cancel()});
   window.addEventListener("offline",()=>{autoSync.cancel();state.syncError=null;updateSyncLabel();toast("Нет интернета — работаем офлайн")});
   if("serviceWorker" in navigator){
