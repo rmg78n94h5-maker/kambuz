@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.4.0';
+  const VERSION = '1.5.0';
   const KEYS = {
     items: 'kambuz_items',
     ops: 'kambuz_ops',
@@ -19,6 +19,7 @@
   const write = (key, value) => window.KAMBUZ_CONTRACTS.storage.setItem(key, JSON.stringify(value));
   const clean = value => String(value ?? '').trim();
   const num = value => {
+    if(String(value??'').trim()==='')return null;
     const n = Number(String(value ?? '').replace(',', '.'));
     return Number.isFinite(n) ? n : null;
   };
@@ -91,7 +92,7 @@
     };
   }
 
-  function startInventory(scope, blind) {
+  function startInventory(scope, blind, mode="normal") {
     const items = read(KEYS.items, []).filter(item => item?.id && scopeMatches(item, scope));
     items.sort((a, b) => {
       const ak = `${clean(a.category)}\u0000${clean(a.subcategory)}\u0000${clean(a.name)}`;
@@ -114,7 +115,8 @@
       id: uid(),
       status: 'in_progress',
       scope,
-      scope_label: SCOPE_LABELS[scope] || SCOPE_LABELS.all,
+      scope_label: mode==="intake"?"Приёмка · "+(SCOPE_LABELS[scope]||SCOPE_LABELS.all):(SCOPE_LABELS[scope] || SCOPE_LABELS.all),
+      mode,
       blind: Boolean(blind),
       user_name: window.KAMBUZ_CONTRACTS.storage.getItem('kambuz_user') || 'Пользователь',
       started_at: now(),
@@ -199,10 +201,17 @@
   }
 
   function applyInventory(session) {
-    if (session.status !== 'ready') throw new Error('Сначала посчитайте все позиции.');
+    if (session.status !== 'ready'||session.entries.some(e=>e.fact===null||!Number.isFinite(Number(e.fact))||Number(e.fact)<0)) throw new Error('Сначала посчитайте все позиции.');
+    if(session.mode==="intake"&&read(KEYS.queue,[]).length)throw Error("Сначала синхронизируй предыдущие операции. Приёмка сохранена как черновик.");
     const items = read(KEYS.items, []);
     const byId = new Map(items.map(item => [item.id, item]));
 
+    if(session.mode==="intake"){
+      const known=new Set(session.entries.map(e=>e.item_id));
+      if(session.entries.some(e=>!byId.has(e.item_id)))throw Error("Некоторые карточки удалены. Начни новую инвентаризацию, чтобы проверить актуальный склад.");
+      const added=items.filter(i=>i.id&&!known.has(i.id)).map((i,n)=>makeEntry(i,session.entries.length+n));
+      if(added.length){session.entries.push(...added);session.remaining=added.map(e=>e.item_id);session.status="in_progress";saveInventory(session);return {conflicts:added.length,adjustments:0}}
+    }
     const conflicts = [];
     for (const entry of session.entries) {
       const item = byId.get(entry.item_id);
@@ -242,8 +251,8 @@
         type: 'adjustment',
         quantity: Math.abs(target - previous),
         target_qty: target,
-        reason: 'Инвентаризация',
-        comment: `Инвентаризация · ${session.scope_label}`,
+        reason: session.mode==='intake'?'Приёмка судна':'Инвентаризация',
+        comment: session.scope_label,
         user_name: session.user_name,
         unit: clean(item.unit) || entry.unit,
         previous_qty: previous,
@@ -255,14 +264,20 @@
       adjustments++;
     }
 
-    write(KEYS.items, items);
-    write(KEYS.ops, ops);
-    write(KEYS.queue, queue);
-    session.status = 'applied';
-    session.completed_at = session.completed_at || stamp;
-    session.applied_at = stamp;
-    session.adjustments_count = adjustments;
-    saveInventory(session);
+    const store=window.KAMBUZ_CONTRACTS.storage;
+    const before=Object.values(KEYS).map(k=>[k,store.getItem(k)]);
+    try{
+      write(KEYS.items, items);write(KEYS.ops, ops);write(KEYS.queue, queue);
+      session.status = 'applied';
+      session.completed_at = session.completed_at || stamp;
+      session.applied_at = stamp;
+      session.adjustments_count = adjustments;
+      saveInventory(session);
+    }catch(err){
+      let failed=false;for(const [k,v] of before){try{if(v===null)store.removeItem(k);else store.setItem(k,v)}catch{failed=true}}
+      if(failed)throw Error("Ошибка хранения, не продолжай операции. Сохрани резервную копию и проверь данные.");
+      throw Error("Не удалось сохранить инвентаризацию. Изменения отменены: "+err.message);
+    }
     return { conflicts: 0, adjustments };
   }
 
@@ -323,7 +338,48 @@
     </div>`;
   }
 
+  function setBulkFact(session,entry,value,stamp){
+    const text=String(value??"").trim(),n=text===""?null:num(text);
+    if(text!==""&&(n===null||n<0))throw Error("Введите количество 0 или больше.");
+    entry.fact=n;entry.counted_at=n===null?null:stamp;
+    session.remaining=session.entries.filter(e=>e.fact===null).map(e=>e.item_id);
+    session.counted_order=(session.counted_order||[]).filter(x=>x!==entry.item_id);
+    if(n!==null)session.counted_order.push(entry.item_id);
+    session.status=session.remaining.length?"in_progress":"ready";
+  }
+  function renderBulk(session,note=""){
+    const root=overlay(),p=progress(session);
+    root.innerHTML='<div class="ki-wrap">'+head("Приёмка / быстрый подсчёт")+'<div class="ki-card"><b id="cs-intake-progress"></b><div class="ki-progress"><i id="cs-intake-bar"></i></div><p class="ki-muted">Пустое поле = не посчитано. Ноль вводится явно. Остатки изменятся только после проверки и применения.</p><p id="cs-intake-note" class="ki-muted"></p></div><div class="ki-card"><input id="cs-intake-search" type="search" placeholder="Поиск товара или категории" style="width:100%;padding:12px;border:1px solid #ccd8d4;border-radius:12px;font:inherit"><label class="ki-option"><input id="cs-intake-unchecked" type="checkbox">Только непосчитанные</label><div id="cs-intake-rows"></div></div><button class="ki-btn" data-ki="bulk-review">Проверить результаты</button><div style="height:10px"></div><button class="ki-btn ghost" data-ki="close">Сохранить и продолжить позже</button></div>';
+    root.querySelector("#cs-intake-note").textContent=note;
+    const list=root.querySelector("#cs-intake-rows"),search=root.querySelector("#cs-intake-search"),unchecked=root.querySelector("#cs-intake-unchecked");
+    function updateProgress(){const p=progress(session);root.querySelector("#cs-intake-progress").textContent=p.counted+" из "+p.total;root.querySelector("#cs-intake-bar").style.width=(p.total?p.counted/p.total*100:0)+"%"}
+    function draw(){
+      const q=search.value.trim().toLowerCase();list.replaceChildren();
+      for(const entry of session.entries.filter(e=>(!unchecked.checked||e.fact===null)&&[e.name,e.category,e.subcategory].join(" ").toLowerCase().includes(q))){
+        const row=document.createElement("label");row.style.cssText="display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:8px;align-items:center;padding:11px 0;border-bottom:1px solid #edf0ee";
+        const detail=document.createElement("span"),name=document.createElement("b"),sub=document.createElement("small");
+        name.textContent=entry.name;sub.textContent=[entry.category,entry.unit,entry.package_label].filter(Boolean).join(" · ");sub.style.cssText="display:block;color:#6b7b75;margin-top:3px";detail.append(name,sub);
+        const input=document.createElement("input");input.type="text";input.inputMode="decimal";input.placeholder="Факт";input.value=entry.fact===null?"":String(entry.fact).replace(".",",");input.style.cssText="width:100%;box-sizing:border-box;padding:12px 8px;border:1px solid #ccd8d4;border-radius:10px;font:inherit;text-align:center";
+        input.onchange=()=>{
+          const prev={fact:entry.fact,counted_at:entry.counted_at,remaining:session.remaining,status:session.status,counted_order:session.counted_order};
+          try{setBulkFact(session,entry,input.value,now());saveInventory(session);updateProgress()}
+          catch(err){Object.assign(entry,{fact:prev.fact,counted_at:prev.counted_at});Object.assign(session,{remaining:prev.remaining,status:prev.status,counted_order:prev.counted_order});input.value=entry.fact===null?"":String(entry.fact);alert(err.message)}
+        };
+        input.addEventListener("keydown",ev=>{if(ev.key==="Enter"){ev.preventDefault();const inputs=[...list.querySelectorAll("input")],next=inputs[inputs.indexOf(input)+1];if(next)next.focus();else input.blur()}});
+        row.append(detail,input);list.appendChild(row);
+      }
+    }
+    search.oninput=draw;unchecked.onchange=draw;draw();updateProgress();
+  }
+  function openIntake(){
+    const existing=activeInventory();
+    if(existing){if(existing.mode==="intake"){return existing.status==="ready"?renderReview(existing,true):renderBulk(existing)}alert("Сначала закончи действующую инвентаризацию или начни новую через обычный раздел.");return renderLauncher()}
+    if(!read(KEYS.items,[]).length){alert("На складе нет карточек. Сначала перенеси справочник при создании контракта или добавь товары.");return}
+    if(!confirm("Начать приёмку по всему складу? Введи реальные количества. Старая история не удаляется; изменения будут оформлены корректировками."))return;
+    try{renderBulk(startInventory("all",true,"intake"))}catch(e){alert(e.message)}
+  }
   function renderCounter(session, note = '') {
+    if(session.mode==='intake')return renderBulk(session,note);
     const entry = currentEntry(session);
     if (!entry) {
       session.status = 'ready';
@@ -384,7 +440,7 @@
 
   function renderSuccess(session, adjustments) {
     const root = overlay();
-    root.innerHTML = `<div class="ki-wrap"><div class="ki-card ki-success"><div class="emoji">✅</div><h3>Инвентаризация применена</h3><p>${adjustments ? `Создано корректировок: <b>${adjustments}</b>. Они сохранены локально и попадут в обычную очередь синхронизации.` : 'Расхождений не было — корректировки не нужны.'}</p><button class="ki-btn" data-ki="finish">Вернуться в Камбуз</button></div></div>`;
+    root.innerHTML = `<div class="ki-wrap"><div class="ki-card ki-success"><div class="emoji">✅</div><h3>Инвентаризация применена</h3><p>${adjustments ? `Создано корректировок: <b>${adjustments}</b>. Они сохранены локально и попадут в обычную очередь синхронизации.` : 'Расхождений не было — корректировки не нужны.'}</p><button class="ki-btn" data-ki="finish">Вернуться в CrewStock</button></div></div>`;
   }
 
   function adjustInput(delta) {
@@ -447,8 +503,10 @@
       reopenEntry(session, button.dataset.id);
       return renderCounter(session, 'Исправьте количество и снова отметьте позицию как посчитанную.');
     }
+    if(action==="bulk-review"){if(progress(session).remaining){alert("Осталось посчитать "+progress(session).remaining+" позиций. Пустые поля не будут считаться нулём.");return}session.status="ready";session.completed_at=session.completed_at||now();saveInventory(session);return renderReview(session,true)}
     if (action === 'toggle-all') return renderReview(session, overlay().dataset.showAll !== '1');
     if (action === 'review-back') {
+      if(session.mode==='intake')return renderBulk(session);
       const lastId = (session.counted_order || []).at(-1) || session.entries[0]?.item_id;
       if (lastId) reopenEntry(session, lastId);
       return renderCounter(session, 'Последняя позиция открыта для проверки.');
@@ -518,7 +576,8 @@
     window.addEventListener('storage', refreshButton);
   }
 
-  window.KAMBUZ_INVENTORY = { version: VERSION, open: openInventory, active: activeInventory };
+  if(typeof module!=='undefined'&&module.exports){module.exports={setBulkFact,num};return}
+  window.KAMBUZ_INVENTORY = { version: VERSION, open: openInventory, openIntake, active: activeInventory };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
   else start();
 })();
