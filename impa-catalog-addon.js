@@ -1,5 +1,5 @@
 (()=>{
-  const VERSION="1.0.0";
+  const VERSION="1.1.0";
   const DATA=window.KAMBUZ_IMPA_DATA||{items:[],sections:{}};
   const KEY_DRAFT="kambuz_impa_draft_v1";
   const KEY_FAV="kambuz_impa_favorites_v1";
@@ -28,7 +28,7 @@
   function itemSearchBlob(i){
     let v=SEARCH_CACHE.get(i);
     if(v!==undefined)return v;
-    v=norm([i.code,i.name,i.ru,i.audit_display_ru,i.audit_supplier?.name,i.audit_edition_record?.ru,i.category,i.section,...(i.aliases||[])].join(" "));
+    v=norm([i.code,i.name,i.ru,i.audit_display_ru,...(i.audit_params_525||[]),i.category,i.section,...(i.aliases||[])].join(" "));
     SEARCH_CACHE.set(i,v);
     return v;
   }
@@ -81,29 +81,29 @@
     if(i.audit_original&&(i.audit_original.name!==i.name||i.audit_original.uom!==i.uom))h+='<br>Прежняя запись: '+esc(i.audit_original.name)+' · '+esc(i.audit_original.uom);
     if(i.audit_modern)h+='<br><b>ShipServ IMPA:</b> <a href="'+esc(i.audit_modern.url)+'" target="_blank" rel="noopener noreferrer">Источник · '+esc(i.audit_modern.checked)+'</a>';
     if(i.audit_supplier&&(i.audit_comparison==="different"||i.audit_order_review))h+='<br>Список поставщика: '+esc(i.audit_supplier.name)+' · '+esc(i.audit_supplier.uom);
-    if(i.audit_ru_kind==="keyword_or_short"||i.audit_ru_kind==="type_only")h+='<br>Русское название и извлечённые параметры; не полный ручной перевод. Английское описание сохранено.';
+    if(i.audit_ru_kind==="structured_source"||i.audit_ru_kind==="legacy_ru_unverified"||i.audit_ru_kind==="keyword_or_short"||i.audit_ru_kind==="type_only")h+='<br>Русское название и извлечённые параметры; не полный ручной перевод. Английское описание сохранено.';
     if(i.audit_ru_type&&i.audit_ru_type!==i.ru)h+='<br>Тип: '+esc(i.audit_ru_type);
     if(i.audit_unit_ru)h+='<br>Единица заказа: '+esc(i.audit_unit_ru);
     if(i.audit_scan_codes?.length&&!i.audit_page)h+='<br>Код распознан в текстовом слое PDF: стр. '+esc(i.audit_scan_codes.join(", "))+'; модель и единица вручную не проверены.';
     else if(i.audit_scan_prefix?.length&&!i.audit_page)h+='<br>Похожие коды (только префикс): PDF стр. '+esc(i.audit_scan_prefix.join(", "))+'; точное совпадение не подтверждено.';
     if(i.audit_bulk_presence===false)h+='<br>Нет совпадения в загруженном списке поставщика.';
     if(i.audit_ru_kind==="missing")h+='<br>Русского названия пока нет.';
-    if(i.audit_ru_kind==="not_reviewed")h+='<br>Русское описание ещё не сверено вручную.';
+    if(i.audit_ru_kind==="not_reviewed"||i.audit_ru_kind==="legacy_ru_unverified")h+='<br>Русское описание ещё не сверено вручную.';
     return h+'</div>';
   }
   function imageHtml(i,cls="impa-thumb"){
     if(i.audit_critical||!navigator.onLine||!i.image)return '<div class="'+cls+'">'+(schematic(i)||'<span>'+esc(iconOf(i))+'</span>')+'</div>';
-    const fallback=i.image_fallback?(' data-impa-fallback="'+esc(i.image_fallback)+'"'):"";
+    const fallback="";
     const priority=cls==="impa-product-image"?' loading="eager" fetchpriority="high"':' loading="lazy"';
     return '<div class="'+cls+'"><img data-impa-img data-impa-code="'+esc(i.code)+'" data-impa-icon="'+esc(iconOf(i))+'"'+priority+' decoding="async" src="'+esc(i.image)+'"'+fallback+' alt="'+esc(i.name||("IMPA "+i.code))+'"></div>';
   }
   function imageLabel(i){
     if(i.audit_critical)return '<div class="impa-image-source">Изображение скрыто: модель не подтверждена</div>';
     if(!navigator.onLine)return '<div class="impa-image-source">Офлайн: схема типа или значок, не фото конкретной модели</div>';
-    if(!i.image_label)return "";
+    if(!i.image_label)return '<div class="impa-image-source">Внешняя иллюстрация · соответствие не проверено</div>';
     const isPhoto=i.image_kind==="supplier-photo"||i.image_kind==="representative-photo";
     const kind=i.image_kind==="representative-photo"?"Пример":isPhoto?"Фото":"Иллюстрация";
-    return '<div class="impa-image-source '+(isPhoto?"photo":"illustration")+'"><span>'+kind+'</span><b>'+esc(i.image_label)+'</b></div>';
+    return '<div class="impa-image-source '+(isPhoto?"photo":"illustration")+'"><span>'+kind+'</span><b>'+esc(i.image_label)+' · соответствие не проверено</b></div>';
   }
   function thumb(i,cls="impa-thumb"){return imageHtml(i,cls)}
   function bindImages(scope=root){
@@ -160,7 +160,7 @@
     const items=all.slice(0,state.limit);
     const left=Math.max(0,all.length-items.length);
     return `
-      <div class="impa-intro"><small>Судовой справочник</small><b>Только камбуз и быт</b><p>Продукты, одежда, малярка и техническая химия убраны. Поиск по всему каталогу. ${DATA.audit?("Автопроверка: "+(DATA.audit.allReviewed||DATA.items.length)+" · вручную по изданию 1998: "+DATA.audit.checked+" · онлайн: "+(DATA.audit.modernChecked||0)+" · требуют сверки: "+(DATA.audit.reviewRequired||0)):""}. Сверка со старым изданием не гарантирует актуальность у поставщика.</p></div>
+      <div class="impa-intro"><small>Судовой справочник</small><b>Только камбуз и быт</b><p>Продукты, одежда, малярка и техническая химия убраны. Поиск по всему каталогу. ${DATA.audit?("Автопроверка: "+(DATA.audit.allReviewed||DATA.items.length)+" · вручную по изданию 1998: "+DATA.audit.checked+" · онлайн: "+(DATA.audit.modernChecked||0)+" · требуют сверки: "+(DATA.audit.reviewRequired||0)):""}. Совпадение с прежним списком не подтверждает актуальность. Русские параметры извлечены из английских строк; полный ручной перевод не заявлен.</p></div>
       <div class="impa-section-head"><div><b>${state.query?"Поиск":state.category==="Все"?"Каталог":esc(state.category)}</b><small>${all.length} найдено · показано ${items.length}</small></div><small>IMPA</small></div>
       <div class="impa-grid">
       ${items.length?items.map(i=>`<article class="impa-item" data-impa-item="${esc(i.code)}">
@@ -182,11 +182,12 @@
       <button class="impa-secondary" style="width:auto;padding:0 14px;margin-bottom:10px" type="button" data-impa-back>← Каталог</button>
       <div class="impa-product-media">${i.image?imageHtml(i,"impa-product-image"):'<span>'+esc(iconOf(i))+'</span>'}</div>
       ${imageLabel(i)}
-      ${i.visual_note?'<div class="impa-visual-note">'+esc(i.visual_note)+'</div>':""}
+      ${i.audit_photo_verified?'':'<div class="impa-visual-note">Изображение справочное. Модель и размер сверяй по коду и описанию.</div>'}
       <div class="impa-product-code">IMPA ${esc(i.code)}</div>
       <h2 class="impa-product-title">${esc(i.audit_display_ru||i.ru||i.name)}</h2>
       <p class="impa-product-ru">${esc(i.name)}</p>
       <div class="impa-pills"><span>${esc(i.category)}</span><span>Section ${esc(i.section)}</span>${i.legacy?'<span>Ранее заказывали</span>':""}</div>
+      ${i.audit_params_525?.length?'<div class="impa-visual-note"><b>Параметры из английского описания</b><br>'+i.audit_params_525.map(esc).join(" · ")+'</div>':""}
       ${auditDetails(i)}
       <div class="impa-info-grid">
         <div><small>Единица</small><b>${esc(i.uom)}</b></div>
@@ -270,7 +271,7 @@
     const back=document.createElement("div");back.className="impa-sheetback";
     back.innerHTML=`<div class="impa-sheet">
       <div class="impa-sheet-handle"></div>
-      <h3>${esc(i.ru||i.name)}</h3><p>IMPA ${esc(i.code)} · ${esc(i.name)}</p>
+      <h3>${esc(i.audit_display_ru||i.ru||i.name)}</h3><p>IMPA ${esc(i.code)} · ${esc(i.name)}</p>
       ${i.audit_order_review?auditDetails(i):""}
       <div class="impa-field"><label>Описание и единица заказа</label><select id="impa-variant" style="width:100%;min-height:44px">${mustChoose?'<option value="">Выбери после сверки</option>':""}${variants.map((v,n)=>'<option value="'+n+'" '+(!mustChoose&&n===Math.max(0,previous)?'selected':'')+'>'+esc(v.label+" · "+v.name+" · "+v.uom)+'</option>').join("")}</select></div>
       ${old&&(old.uom!==i.uom||old.name!==i.name)?'<div class="impa-note">Каталог изменился. Проверь количество и выбери актуальную единицу; исходный черновик не изменён.</div>':""}
