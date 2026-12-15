@@ -1,5 +1,5 @@
 (()=>{
-  const VERSION="0.8.0";
+  const VERSION="0.9.0";
   const DATA=window.KAMBUZ_IMPA_DATA||{items:[],sections:{}};
   const KEY_DRAFT="kambuz_impa_draft_v1";
   const KEY_FAV="kambuz_impa_favorites_v1";
@@ -43,6 +43,8 @@
         return words.every(w=>blob.includes(w));
       }
       if(state.category==="Избранное")return f.has(i.code);
+      if(state.category==="Нужна сверка")return i.audit_status==="conflict";
+      if(state.category==="Без перевода")return ["missing","keyword_or_short","type_only"].includes(i.audit_ru_kind);
       if(state.category!=="Все"&&i.category!==state.category)return false;
       return true;
     });
@@ -75,7 +77,13 @@
     if(i.audit_page)h+='<br>Marine Stores Guide, 3-е изд., 1998 · PDF стр. '+esc(i.audit_page)+' (раздел '+esc(i.audit_printed)+')';
     if(i.audit_note)h+='<br>'+esc(i.audit_note);
     if(i.audit_supplier)h+='<br>Список поставщика: '+esc(i.audit_supplier.name)+' · '+esc(i.audit_supplier.uom);
-    if(i.audit_ru_kind==="keyword_or_short")h+='<br>Русский текст может быть только поисковым словом.';
+    if(i.audit_ru_kind==="keyword_or_short"||i.audit_ru_kind==="type_only")h+='<br>Русское название типа / поисковое слово, не полный перевод характеристик.';
+    if(i.audit_ru_type&&i.audit_ru_type!==i.ru)h+='<br>Тип: '+esc(i.audit_ru_type);
+    if(i.audit_unit_ru)h+='<br>Единица заказа: '+esc(i.audit_unit_ru);
+    if(i.audit_scan_codes?.length&&!i.audit_page)h+='<br>Код распознан в текстовом слое PDF: стр. '+esc(i.audit_scan_codes.join(", "))+'; модель и единица вручную не проверены.';
+    else if(i.audit_scan_prefix?.length&&!i.audit_page)h+='<br>Похожие коды (только префикс): PDF стр. '+esc(i.audit_scan_prefix.join(", "))+'; точное совпадение не подтверждено.';
+    if(i.audit_bulk_presence===false)h+='<br>Нет совпадения в загруженном списке поставщика.';
+    if(i.audit_ru_kind==="missing")h+='<br>Русского названия пока нет.';
     return h+'</div>';
   }
   function imageHtml(i,cls="impa-thumb"){
@@ -134,7 +142,7 @@
           <button type="button" data-impa-clear ${state.query?"":"hidden"}>✕</button>
         </div>
         <div class="impa-chips">
-          ${["Все","Кухня","Посуда","Оборудование","Расходники","Уборка","Химия","Бельё","Санузлы","Избранное"].map(c=>`<button class="impa-chip ${state.category===c?"active":""}" type="button" data-impa-cat="${esc(c)}">${esc(c)}</button>`).join("")}
+          ${["Все","Кухня","Посуда","Оборудование","Расходники","Уборка","Химия","Бельё","Санузлы","Избранное","Нужна сверка","Без перевода"].map(c=>`<button class="impa-chip ${state.category===c?"active":""}" type="button" data-impa-cat="${esc(c)}">${esc(c)}</button>`).join("")}
         </div>
       </div>
       <div class="impa-body" id="impa-body"></div>
@@ -146,7 +154,7 @@
     const items=all.slice(0,state.limit);
     const left=Math.max(0,all.length-items.length);
     return `
-      <div class="impa-intro"><small>Судовой справочник</small><b>Только камбуз и быт</b><p>Продукты, одежда, малярка и техническая химия убраны. Поиск по всему каталогу. ${DATA.audit?("Просмотрено по изданию 1998 г.: "+DATA.audit.checked+" · требуют сверки: "+DATA.audit.openConflicts):""}. Сверка со старым изданием не гарантирует актуальность у поставщика.</p></div>
+      <div class="impa-intro"><small>Судовой справочник</small><b>Только камбуз и быт</b><p>Продукты, одежда, малярка и техническая химия убраны. Поиск по всему каталогу. ${DATA.audit?("Автопроверка: "+(DATA.audit.allReviewed||DATA.items.length)+" · вручную по изданию 1998: "+DATA.audit.checked+" · требуют сверки: "+DATA.audit.openConflicts):""}. Сверка со старым изданием не гарантирует актуальность у поставщика.</p></div>
       <div class="impa-section-head"><div><b>${state.query?"Поиск":state.category==="Все"?"Каталог":esc(state.category)}</b><small>${all.length} найдено · показано ${items.length}</small></div><small>IMPA</small></div>
       <div class="impa-grid">
       ${items.length?items.map(i=>`<article class="impa-item" data-impa-item="${esc(i.code)}">
@@ -171,7 +179,7 @@
       ${i.visual_note?'<div class="impa-visual-note">'+esc(i.visual_note)+'</div>':""}
       <div class="impa-product-code">IMPA ${esc(i.code)}</div>
       <h2 class="impa-product-title">${esc(i.name)}</h2>
-      <p class="impa-product-ru">${esc(i.ru)}</p>
+      <p class="impa-product-ru">${esc(i.ru||i.audit_ru_type||"Русское название не проверено")}</p>
       <div class="impa-pills"><span>${esc(i.category)}</span><span>Section ${esc(i.section)}</span>${i.legacy?'<span>Ранее заказывали</span>':""}</div>
       ${auditDetails(i)}
       <div class="impa-info-grid">
