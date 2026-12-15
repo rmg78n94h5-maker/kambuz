@@ -1,5 +1,5 @@
 (()=>{
-  const VERSION="1.1.4";
+  const VERSION="1.1.5";
   const DATA=window.KAMBUZ_IMPA_DATA||{items:[],sections:{}};
   const KEY_DRAFT="kambuz_impa_draft_v1";
   const KEY_FAV="kambuz_impa_favorites_v1";
