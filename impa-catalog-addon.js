@@ -1,5 +1,5 @@
 (()=>{
-  const VERSION="1.1.0";
+  const VERSION="1.1.1";
   const DATA=window.KAMBUZ_IMPA_DATA||{items:[],sections:{}};
   const KEY_DRAFT="kambuz_impa_draft_v1";
   const KEY_FAV="kambuz_impa_favorites_v1";
@@ -79,6 +79,7 @@
     if(i.audit_correction)h+='<br>'+esc(i.audit_correction);
     if(i.audit_edition_record)h+='<br><b>Издание 1998 г.:</b> '+esc(i.audit_edition_record.ru)+' · '+esc(i.audit_edition_record.uom);
     if(i.audit_original&&(i.audit_original.name!==i.name||i.audit_original.uom!==i.uom))h+='<br>Прежняя запись: '+esc(i.audit_original.name)+' · '+esc(i.audit_original.uom);
+    if(i.audit_public_candidate)h+='<br>Публичная запись для сверки: '+esc(i.audit_public_candidate.ru)+' · '+esc(i.audit_public_candidate.uom)+' <a href="'+esc(i.audit_public_candidate.url)+'" target="_blank" rel="noopener noreferrer">Источник</a>';
     if(i.audit_modern)h+='<br><b>ShipServ IMPA:</b> <a href="'+esc(i.audit_modern.url)+'" target="_blank" rel="noopener noreferrer">Источник · '+esc(i.audit_modern.checked)+'</a>';
     if(i.audit_supplier&&(i.audit_comparison==="different"||i.audit_order_review))h+='<br>Список поставщика: '+esc(i.audit_supplier.name)+' · '+esc(i.audit_supplier.uom);
     if(i.audit_ru_kind==="structured_source"||i.audit_ru_kind==="legacy_ru_unverified"||i.audit_ru_kind==="keyword_or_short"||i.audit_ru_kind==="type_only")h+='<br>Русское название и извлечённые параметры; не полный ручной перевод. Английское описание сохранено.';
