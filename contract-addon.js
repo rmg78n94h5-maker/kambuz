@@ -88,6 +88,17 @@
     }).filter(r=>r.need>0||r.rate>0).sort((a,b)=>(a.cover??Infinity)-(b.cover??Infinity)||b.need-a.need);
     return {start,asOf,count,days,horizon,rows:all,forecast,foodCost,foodUnpriced,unknown,unitMismatch};
   }
+  function copySources(list,activeId){
+    return list.filter(c=>c.id===LEGACY||uuidOk(c.id)).slice().sort((a,b)=>{
+      if(a.id===activeId)return -1;if(b.id===activeId)return 1;
+      const t=c=>Date.parse(c.closed_at||c.created_at||c.start_date||"")||0;
+      return t(b)-t(a);
+    });
+  }
+  function copySourceId(list,id){
+    if(!copySources(list).some(c=>c.id===id))throw Error("Выбери доступный контракт-источник");
+    return id===LEGACY?null:id;
+  }
   function makeWorkspace(raw,originalConfig){
     const read=(k,f)=>{try{return JSON.parse(raw.getItem(k)||"null")??f}catch{return f}};
     const owner=raw.getItem(OWNER)||"";
@@ -116,7 +127,7 @@
     }
     return {owner,active,list,select,archiveLegacy,cache,add,accountReady,storage,config,scopeKey,noActive:active.id===NONE,isContract:uuidOk(active.id),wrapClient:c=>makeDataClient(c,active.id)};
   }
-  if(typeof module!=="undefined"&&module.exports)module.exports={makeWorkspace,makeDataClient,budgetSummary,contractReport};
+  if(typeof module!=="undefined"&&module.exports)module.exports={makeWorkspace,makeDataClient,budgetSummary,contractReport,copySources,copySourceId};
   if(!root||!root.document||!root.localStorage)return;
   const raw=root.localStorage,originalConfig=root.KAMBUZ_CONFIG||{};
   const api=makeWorkspace(raw,originalConfig);
@@ -145,11 +156,19 @@
     if(!/^\d{4}-\d{2}-\d{2}$/.test(start)||!Number.isFinite(Date.parse(start)))throw Error("Укажи дату начала");
     if(!Number.isInteger(crew)||crew<1||crew>1000)throw Error("Укажи численность экипажа");
     if(budget!==null&&(!Number.isFinite(budget)||budget<0))throw Error("Проверь бюджет");
-    const queue=JSON.parse(api.storage.getItem("kambuz_pending_ops")||"[]");
-    if(api.noActive)input.copy=false;
-    if(input.copy&&queue.length)throw Error("Сначала синхронизируй очередь текущего контракта");
+    let sourceId=null;
+    if(input.copy){
+      sourceId=copySourceId(api.list(),input.source);
+      const queue=JSON.parse(raw.getItem(api.scopeKey("kambuz_pending_ops",input.source))||"[]");
+      if(!Array.isArray(queue)||queue.length)throw Error("В контракте-источнике есть неотправленные операции. Сначала проверь очередь.");
+    }
     const c=await registryClient();
-    const {data,error}=await c.rpc("kambuz_create_contract",{p_name:name,p_imo:imo||null,p_start_date:start,p_crew_count:crew,p_daily_budget_rub:budget,p_copy:input.copy,p_source_contract_id:api.isContract?api.active.id:null});
+    if(input.copy&&input.source===LEGACY){
+      const {data:member,error:roleError}=await c.from("crew_members").select("role").eq("user_id",api.owner).maybeSingle();
+      if(roleError)throw roleError;
+      if(member?.role!=="admin")throw Error("Перенос справочника предыдущего склада доступен администратору. Выбери другой контракт.");
+    }
+    const {data,error}=await c.rpc("kambuz_create_contract",{p_name:name,p_imo:imo||null,p_start_date:start,p_crew_count:crew,p_daily_budget_rub:budget,p_copy:!!input.copy,p_source_contract_id:sourceId});
     if(error)throw error;
     if(!uuidOk(data?.id))throw Error("Сервер не вернул новый контракт");
     api.add(data);return data;
@@ -240,12 +259,24 @@
     const doc=root.document;
     if(doc.getElementById("contract-manager"))return;
     const wrap=doc.createElement("div");wrap.id="contract-manager";wrap.className="modal-backdrop";
-    wrap.innerHTML='<div class="modal" role="dialog" aria-modal="true" aria-labelledby="contract-title"><div class="modal-head"><h3 id="contract-title">Суда и контракты</h3><button class="close" type="button" aria-label="Закрыть">✕</button></div><div class="modal-scroll"><p>У каждого контракта свои остатки, операции, цены и заявки. Предыдущий склад сохранён.</p><div id="contract-list"></div><p id="contract-status" role="status"></p><div id="contract-budget"></div><hr><h3>Новый контракт</h3><form id="contract-form" class="form"><div class="field"><label>Название судна</label><input name="name" maxlength="100" required></div><div class="field"><label>IMO (необязательно)</label><input name="imo" inputmode="numeric" pattern="[0-9]{7}"></div><div class="field"><label>Дата начала</label><input name="start" type="date" required></div><div class="field"><label>Экипаж, человек</label><input name="crew" type="number" min="1" max="1000" required></div><div class="field"><label>Суточный бюджет на человека, ₽ (необязательно)</label><input name="budget" type="number" min="0" step="0.01"></div><label class="check-row"><input type="checkbox" name="copy" checked>Перенести справочник товаров из текущего контракта</label><p>Остатки, цены, операции и очереди не переносятся. Расход на питание рассчитывается по учтённым операциям.</p><p id="contract-error" role="alert"></p><button class="primary full" type="submit">Создать контракт</button></form></div></div>';
+    wrap.innerHTML='<div class="modal" role="dialog" aria-modal="true" aria-labelledby="contract-title"><div class="modal-head"><h3 id="contract-title">Суда и контракты</h3><button class="close" type="button" aria-label="Закрыть">✕</button></div><div class="modal-scroll"><p>У каждого контракта свои остатки, операции, цены и заявки. Предыдущий склад сохранён.</p><div id="contract-list"></div><p id="contract-status" role="status"></p><div id="contract-budget"></div><hr><h3>Новый контракт</h3><form id="contract-form" class="form"><div class="field"><label>Название судна</label><input name="name" maxlength="100" required></div><div class="field"><label>IMO (необязательно)</label><input name="imo" inputmode="numeric" pattern="[0-9]{7}"></div><div class="field"><label>Дата начала</label><input name="start" type="date" required></div><div class="field"><label>Экипаж, человек</label><input name="crew" type="number" min="1" max="1000" required></div><div class="field"><label>Суточный бюджет на человека, ₽ (необязательно)</label><input name="budget" type="number" min="0" step="0.01"></div><label class="check-row"><input type="checkbox" name="copy" checked>Перенести справочник товаров</label><div class="field" id="copy-source-field"><label for="copy-source">Из какого контракта</label><select name="source" id="copy-source" style="width:100%;min-height:44px"></select><small>Можно выбрать закрытый контракт, не активируя его.</small></div><p>Переносятся только карточки из сохранённого на сервере справочника: названия, категории, единицы, фасовка и штрихкоды. Остатки начинаются с нуля. Цены, операции и очереди не переносятся.</p><p id="contract-error" role="alert"></p><button class="primary full" type="submit">Создать контракт</button></form></div></div>';
     doc.body.appendChild(wrap);
     const close=()=>wrap.remove();
     wrap.querySelector(".close").onclick=close;wrap.onclick=e=>{if(e.target===wrap)close()};
     const list=wrap.querySelector("#contract-list"),status=wrap.querySelector("#contract-status"),form=wrap.querySelector("form"),button=form.querySelector('button[type="submit"]');
+    const source=form.elements.source,copy=form.elements.copy,sourceField=wrap.querySelector("#copy-source-field");
+    function toggleSource(){source.disabled=!copy.checked;sourceField.style.display=copy.checked?"":"none"}
+    function drawSources(){
+      const previous=source.value,choices=copySources(api.list(),api.active.id);
+      source.replaceChildren();
+      for(const c of choices){const option=doc.createElement("option");option.value=c.id;option.textContent=c.name+(c.start_date?" · "+c.start_date:"")+(c.status==="archived"?" · Архив":c.id===api.active.id?" · Текущий":"");source.append(option)}
+      if(choices.some(c=>c.id===previous))source.value=previous;
+      copy.disabled=!choices.length;if(!choices.length)copy.checked=false;
+      toggleSource();
+    }
+    copy.onchange=toggleSource;
     function draw(){
+      drawSources();
       list.replaceChildren();
       const ordered=api.list().slice().sort((a,b)=>(a.status==="archived")-(b.status==="archived"));
       for(const c of ordered){
@@ -280,11 +311,10 @@
     draw();drawBudget();status.textContent="Проверяю список контрактов…";
     refresh().then(()=>{draw();status.textContent="Список обновлён"}).catch(()=>{status.textContent="Показаны сохранённые на устройстве контракты."});
     form.elements.start.value=new Date().toISOString().slice(0,10);
-    if(api.noActive){form.elements.copy.checked=false;form.elements.copy.disabled=true;form.elements.copy.closest("label").hidden=true}
     button.disabled=!root.navigator.onLine||!api.owner;
     form.onsubmit=async e=>{
       e.preventDefault();button.disabled=true;const f=new FormData(form);
-      try{const c=await create({name:f.get("name"),imo:f.get("imo"),start:f.get("start"),crew:f.get("crew"),budget:f.get("budget"),copy:f.has("copy")});api.select(c.id);root.location.reload()}
+      try{const c=await create({name:f.get("name"),imo:f.get("imo"),start:f.get("start"),crew:f.get("crew"),budget:f.get("budget"),copy:f.has("copy"),source:f.get("source")});api.select(c.id);root.location.reload()}
       catch(err){wrap.querySelector("#contract-error").textContent=err.message||"Не удалось создать контракт";button.disabled=false}
     };
   }
