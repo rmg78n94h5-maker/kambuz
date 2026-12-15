@@ -1,6 +1,6 @@
 (() => {
   if(window.CREWSTOCK_RECOVERY?.blocked){window.CREWSTOCK_RECOVERY.open();return}
-  const APP_VERSION = "5.2.1-beta.2";
+  const APP_VERSION = "5.2.2-beta.1";
   const CATEGORIES = ["Химия","Хозтовары","Посуда","Инвентарь","Продукты"];
   const UNITS = ["шт.","бут.","упак.","рулон","пачка","кг","г","л","мл","компл."];
   const WRITE_OFF_REASONS = ["Брак","Повреждение","Протечка","Разбилось","Просрочено","Потеряно","Выброшено","Ошибка поставки","Другое"];

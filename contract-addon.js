@@ -1,7 +1,7 @@
 /* Kambuz 3.0: account-bound, isolated contract workspaces. */
 (function(root){
   "use strict";
-  const LEGACY="legacy",OWNER="kambuz_contract_owner_v2";
+  const LEGACY="legacy",NONE="none",OWNER="kambuz_contract_owner_v2";
   const GLOBAL=new Set(["kambuz_user","kambuz_stock_filters","kambuz_stock_sort","kambuz_impa_favorites_v1"]);
   const TABLES={items:"kambuz_contract_items",operations:"kambuz_contract_operations",item_prices:"kambuz_contract_item_prices",item_merges:"kambuz_contract_item_merges",operation_deletions:"kambuz_contract_operation_deletions"};
   const RPCS={kambuz_apply_operation:"kambuz_contract_apply_operation",kambuz_delete_consumption_operation:"kambuz_contract_delete_operation",kambuz_merge_items:"kambuz_contract_merge_items"};
@@ -92,19 +92,21 @@
     const read=(k,f)=>{try{return JSON.parse(raw.getItem(k)||"null")??f}catch{return f}};
     const owner=raw.getItem(OWNER)||"";
     const indexKey="kambuz_contract_index_v2:"+owner,activeKey="kambuz_contract_active_v2:"+owner;
-    const legacy={id:LEGACY,name:"Предыдущий контракт",start_date:"",imo:"",crew_count:null,currency:"RUB",daily_budget_rub:null,status:"legacy"};
+    const legacyKey="kambuz_legacy_closed_v1:"+owner;
+    const legacy=()=>({id:LEGACY,name:"Предыдущий контракт",start_date:"",imo:"",crew_count:null,currency:"RUB",daily_budget_rub:null,status:owner&&raw.getItem(legacyKey)?"archived":"legacy",closed_at:owner?raw.getItem(legacyKey):null});
     const cleanRows=rows=>Array.isArray(rows)?rows.filter(x=>x&&uuidOk(x.id)&&typeof x.name==="string"): [];
-    const list=()=>[legacy,...cleanRows(read(indexKey,[]))];
+    const list=()=>[legacy(),...cleanRows(read(indexKey,[]))];
     const candidate=owner?raw.getItem(activeKey)||LEGACY:LEGACY;
-    const active=list().find(x=>x.id===candidate&&x.status!=="archived")||legacy;
+    const active=list().find(x=>x.id===candidate&&x.status!=="archived")||{id:NONE,name:"Нет активного контракта",status:"none",currency:"RUB"};
     const scopeKey=(key,id=active.id)=>id===LEGACY||GLOBAL.has(key)||!String(key).startsWith("kambuz_")?key:"kambuz_contract_"+owner+"_"+id+"__"+key;
     const storage={getItem:key=>raw.getItem(scopeKey(key)),setItem:(key,value)=>raw.setItem(scopeKey(key),value),removeItem:key=>raw.removeItem(scopeKey(key))};
     const config=active.id===LEGACY?originalConfig:{...originalConfig,PROJECT_NAME:active.name};
     function select(id){
-      if(!list().some(x=>x.id===id&&x.status!=="archived"))throw Error("Контракт не найден или закрыт");
+      if(id!==NONE&&!list().some(x=>x.id===id&&x.status!=="archived"))throw Error("Контракт не найден или закрыт");
       if(id!==LEGACY&&!owner)throw Error("Сначала войди в аккаунт");
       raw.setItem(activeKey,id);
     }
+    function archiveLegacy(){if(!owner||active.id!==LEGACY)throw Error("Нет текущего предыдущего контракта");raw.setItem(legacyKey,new Date().toISOString());select(NONE)}
     function cache(rows){if(!owner)throw Error("Сначала войди в аккаунт");raw.setItem(indexKey,JSON.stringify(cleanRows(rows)))}
     function add(row){cache([...list().filter(x=>x.id!==LEGACY&&x.id!==row.id),row])}
     function accountReady(id){
@@ -112,7 +114,7 @@
       if(owner===id)return true;
       raw.setItem(OWNER,id);return false;
     }
-    return {owner,active,list,select,cache,add,accountReady,storage,config,scopeKey,isContract:active.id!==LEGACY,wrapClient:c=>makeDataClient(c,active.id)};
+    return {owner,active,list,select,archiveLegacy,cache,add,accountReady,storage,config,scopeKey,noActive:active.id===NONE,isContract:uuidOk(active.id),wrapClient:c=>makeDataClient(c,active.id)};
   }
   if(typeof module!=="undefined"&&module.exports)module.exports={makeWorkspace,makeDataClient,budgetSummary,contractReport};
   if(!root||!root.document||!root.localStorage)return;
@@ -121,8 +123,9 @@
   root.KAMBUZ_CONTRACTS=api;
   let registry=null;
   async function registryClient(){
-    if(!root.navigator.onLine||!root.supabase)throw Error("Для создания нового контракта нужен интернет и вход в аккаунт");
-    registry=registry||root.supabase.createClient(originalConfig.SUPABASE_URL,originalConfig.SUPABASE_ANON_KEY,root.CREWSTOCK_OFFLINE.options());
+    if(!root.navigator.onLine)throw Error("Нужен интернет и вход в аккаунт");
+    const lib=root.supabase||await root.CREWSTOCK_OFFLINE.library();
+    registry=registry||lib.createClient(originalConfig.SUPABASE_URL,originalConfig.SUPABASE_ANON_KEY,root.CREWSTOCK_OFFLINE.options());
     const {data,error}=await registry.auth.getSession();
     if(error||!data?.session?.user||data.session.user.id!==api.owner)throw Error("Войди в свой аккаунт");
     return registry;
@@ -143,6 +146,7 @@
     if(!Number.isInteger(crew)||crew<1||crew>1000)throw Error("Укажи численность экипажа");
     if(budget!==null&&(!Number.isFinite(budget)||budget<0))throw Error("Проверь бюджет");
     const queue=JSON.parse(api.storage.getItem("kambuz_pending_ops")||"[]");
+    if(api.noActive)input.copy=false;
     if(input.copy&&queue.length)throw Error("Сначала синхронизируй очередь текущего контракта");
     const c=await registryClient();
     const {data,error}=await c.rpc("kambuz_create_contract",{p_name:name,p_imo:imo||null,p_start_date:start,p_crew_count:crew,p_daily_budget_rub:budget,p_copy:input.copy,p_source_contract_id:api.isContract?api.active.id:null});
@@ -171,18 +175,21 @@
     }
   }
   async function closeContract(contract){
-    if(contract.id===LEGACY||contract.status!=="active"||contract.id!==api.active.id)throw Error("Закрыть можно только текущий новый контракт");
+    if(!["active","legacy"].includes(contract.status)||contract.id!==api.active.id)throw Error("Закрыть можно только текущий контракт");
+    if(!api.owner)throw Error("Сначала войди в аккаунт");
+    if(root.CREWSTOCK_42_CAN_POST&&!root.CREWSTOCK_42_CAN_POST())throw Error("Дождись завершения синхронизации и операций склада");
     const queue=JSON.parse(api.storage.getItem("kambuz_pending_ops")||"[]");
-    if(queue.length)throw Error("Сначала отправь все операции из очереди синхронизации");
+    if(!Array.isArray(queue)||queue.length)throw Error("Сначала отправь все операции из очереди синхронизации");
     if(api.storage.getItem("kambuz_loan_pending_v44"))throw Error("Сначала проверь незавершённую выдачу / возврат белья.");
     const work=JSON.parse(api.storage.getItem("kambuz_work_v45")||"null");
     if(work&&work.owner===api.owner&&work.contract===contract.id&&work.pending?.length)throw Error("Сначала синхронизируй рабочие журналы.");
-    if(!root.confirm("Закрыть контракт «"+contract.name+"» без возможности редактирования? Проверь, что на всех устройствах нет неотправленных операций."))return;
+    if(!root.confirm("Закрыть контракт «"+contract.name+"»? Остатки и история сохранятся в архиве. Склад больше не будет активным. Проверь, что на всех устройствах нет неотправленных операций."))return;
+    if(contract.id===LEGACY){api.archiveLegacy();root.location.reload();return}
     const client=await registryClient();
     const {data,error}=await client.from("kambuz_contracts").update({status:"archived"}).eq("id",contract.id).eq("status","active").select("id,name,imo,start_date,crew_count,currency,daily_budget_rub,status,created_at,closed_at").single();
     if(error)throw error;
     if(data?.status!=="archived")throw Error("Сервер не подтвердил закрытие");
-    api.add(data);api.select(LEGACY);root.location.reload();
+    api.add(data);api.select(NONE);root.location.reload();
   }
   const format=n=>n==null?"—":Number(n).toLocaleString("ru-RU",{maximumFractionDigits:3});
   const csvCell=x=>'"'+String(x??"").replace(/^[=+\-@\t\r]/,"'$&").replace(/"/g,'""')+'"';
@@ -240,7 +247,8 @@
     const list=wrap.querySelector("#contract-list"),status=wrap.querySelector("#contract-status"),form=wrap.querySelector("form"),button=form.querySelector('button[type="submit"]');
     function draw(){
       list.replaceChildren();
-      for(const c of api.list()){
+      const ordered=api.list().slice().sort((a,b)=>(a.status==="archived")-(b.status==="archived"));
+      for(const c of ordered){
         const card=doc.createElement("button");card.type="button";card.className="secondary full";card.style.marginBottom="8px";
         card.textContent=c.name+(c.start_date?" · "+c.start_date:"")+(c.status==="archived"?" · Архив":c.id===api.active.id?" · Текущий":"");
         card.disabled=c.id===api.active.id||c.status==="archived";
@@ -253,7 +261,7 @@
         const action=(label,fn)=>{const b=doc.createElement("button");b.type="button";b.className="secondary compact";b.textContent=label;b.onclick=async()=>{b.disabled=true;try{await fn()}catch(e){status.textContent=e.message}finally{b.disabled=false}};row.append(b)};
         action("Отчёт PDF / Excel",()=>showReport(c,"report"));
         if(c.status!=="archived")action("Прогноз / заявка",()=>showReport(c,"forecast"));
-        if(c.id===api.active.id&&c.id!==LEGACY&&c.status==="active")action("Закрыть контракт",()=>closeContract(c));
+        if(c.id===api.active.id&&["active","legacy"].includes(c.status))action("Закрыть контракт",()=>closeContract(c));
         list.append(row);
       }
     }
@@ -272,6 +280,7 @@
     draw();drawBudget();status.textContent="Проверяю список контрактов…";
     refresh().then(()=>{draw();status.textContent="Список обновлён"}).catch(()=>{status.textContent="Показаны сохранённые на устройстве контракты."});
     form.elements.start.value=new Date().toISOString().slice(0,10);
+    if(api.noActive){form.elements.copy.checked=false;form.elements.copy.disabled=true;form.elements.copy.closest("label").hidden=true}
     button.disabled=!root.navigator.onLine||!api.owner;
     form.onsubmit=async e=>{
       e.preventDefault();button.disabled=true;const f=new FormData(form);
@@ -279,6 +288,7 @@
       catch(err){wrap.querySelector("#contract-error").textContent=err.message||"Не удалось создать контракт";button.disabled=false}
     };
   }
-  api.open=show;api.refresh=refresh;api.registryClient=registryClient;
+  api.open=show;api.refresh=refresh;api.registryClient=registryClient;api.closeCurrent=()=>closeContract(api.active);
+  api.showIdle=()=>{const el=root.document.getElementById("app");el.innerHTML='<div style="padding:calc(env(safe-area-inset-top) + 32px) 20px 24px;max-width:560px;margin:auto"><img src="icons/crewstock-192.png" width="64" height="64" alt="" style="border-radius:16px"><h2>Нет активного контракта</h2><p>Прошлые контракты сохранены в архиве. Склад и автоматическая синхронизация не запускаются.</p><button class="primary full" data-contract-manager>Суда и контракты · новый контракт</button><button class="secondary full" id="idle-account" style="margin-top:10px">Аккаунт</button><p class="app-version"></p></div>';el.querySelector("#idle-account").onclick=()=>root.KAMBUZ_AUTH?.openAccount()};
   root.document.addEventListener("click",e=>{if(e.target.closest?.("[data-contract-manager]"))show()});
 })(typeof window!=="undefined"?window:null);
