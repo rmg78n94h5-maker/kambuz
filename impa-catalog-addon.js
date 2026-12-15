@@ -1,5 +1,5 @@
 (()=>{
-  const VERSION="0.9.0";
+  const VERSION="1.0.0";
   const DATA=window.KAMBUZ_IMPA_DATA||{items:[],sections:{}};
   const KEY_DRAFT="kambuz_impa_draft_v1";
   const KEY_FAV="kambuz_impa_favorites_v1";
@@ -28,7 +28,7 @@
   function itemSearchBlob(i){
     let v=SEARCH_CACHE.get(i);
     if(v!==undefined)return v;
-    v=norm([i.code,i.name,i.ru,i.category,i.section,...(i.aliases||[])].join(" "));
+    v=norm([i.code,i.name,i.ru,i.audit_display_ru,i.audit_supplier?.name,i.audit_edition_record?.ru,i.category,i.section,...(i.aliases||[])].join(" "));
     SEARCH_CACHE.set(i,v);
     return v;
   }
@@ -43,7 +43,7 @@
         return words.every(w=>blob.includes(w));
       }
       if(state.category==="Избранное")return f.has(i.code);
-      if(state.category==="Нужна сверка")return i.audit_status==="conflict";
+      if(state.category==="Нужна сверка")return !!i.audit_order_review;
       if(state.category==="Без полного перевода")return i.audit_ru_kind!=="descriptive";
       if(state.category!=="Все"&&i.category!==state.category)return false;
       return true;
@@ -71,13 +71,16 @@
     const shape=paths[i.audit_kind];if(!shape)return "";
     return '<div style="width:100%;height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;color:#64818b"><svg viewBox="0 0 80 80" width="70%" height="70%" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">'+shape+'</svg><small style="font-size:9px;line-height:1">Схема типа</small></div>';
   }
-  function auditLabel(i){return i.audit_status==="conflict"?"Нужна сверка":i.audit_status==="edition_checked"?"Сверено с изд. 1998":"Не сверено"}
+  function auditLabel(i){return i.audit_order_review?"Нужна сверка":i.audit_status==="edition_checked"?"Историческая таблица проверена":i.audit_status==="supplier_record"?"Позиция из списка поставщика":"Источник не подтверждён"}
   function auditDetails(i){
     let h='<div class="impa-visual-note"><b>'+auditLabel(i)+'</b>';
     if(i.audit_page)h+='<br>Marine Stores Guide, 3-е изд., 1998 · PDF стр. '+esc(i.audit_page)+' (раздел '+esc(i.audit_printed)+')';
     if(i.audit_note)h+='<br>'+esc(i.audit_note);
-    if(i.audit_supplier)h+='<br>Список поставщика: '+esc(i.audit_supplier.name)+' · '+esc(i.audit_supplier.uom);
-    if(i.audit_ru_kind==="keyword_or_short"||i.audit_ru_kind==="type_only")h+='<br>Русское название типа / поисковое слово, не полный перевод характеристик.';
+    if(i.audit_correction)h+='<br>'+esc(i.audit_correction);
+    if(i.audit_edition_record)h+='<br><b>Издание 1998 г.:</b> '+esc(i.audit_edition_record.ru)+' · '+esc(i.audit_edition_record.uom);
+    if(i.audit_original&&(i.audit_original.name!==i.name||i.audit_original.uom!==i.uom))h+='<br>Прежняя запись: '+esc(i.audit_original.name)+' · '+esc(i.audit_original.uom);
+    if(i.audit_supplier&&(i.audit_comparison==="different"||i.audit_order_review))h+='<br>Список поставщика: '+esc(i.audit_supplier.name)+' · '+esc(i.audit_supplier.uom);
+    if(i.audit_ru_kind==="keyword_or_short"||i.audit_ru_kind==="type_only")h+='<br>Русское название и извлечённые параметры; не полный ручной перевод. Английское описание сохранено.';
     if(i.audit_ru_type&&i.audit_ru_type!==i.ru)h+='<br>Тип: '+esc(i.audit_ru_type);
     if(i.audit_unit_ru)h+='<br>Единица заказа: '+esc(i.audit_unit_ru);
     if(i.audit_scan_codes?.length&&!i.audit_page)h+='<br>Код распознан в текстовом слое PDF: стр. '+esc(i.audit_scan_codes.join(", "))+'; модель и единица вручную не проверены.';
@@ -88,12 +91,13 @@
     return h+'</div>';
   }
   function imageHtml(i,cls="impa-thumb"){
-    if(!navigator.onLine||!i.image)return '<div class="'+cls+'">'+(schematic(i)||'<span>'+esc(iconOf(i))+'</span>')+'</div>';
+    if(i.audit_critical||!navigator.onLine||!i.image)return '<div class="'+cls+'">'+(schematic(i)||'<span>'+esc(iconOf(i))+'</span>')+'</div>';
     const fallback=i.image_fallback?(' data-impa-fallback="'+esc(i.image_fallback)+'"'):"";
     const priority=cls==="impa-product-image"?' loading="eager" fetchpriority="high"':' loading="lazy"';
     return '<div class="'+cls+'"><img data-impa-img data-impa-code="'+esc(i.code)+'" data-impa-icon="'+esc(iconOf(i))+'"'+priority+' decoding="async" src="'+esc(i.image)+'"'+fallback+' alt="'+esc(i.name||("IMPA "+i.code))+'"></div>';
   }
   function imageLabel(i){
+    if(i.audit_critical)return '<div class="impa-image-source">Изображение скрыто: модель не подтверждена</div>';
     if(!navigator.onLine)return '<div class="impa-image-source">Офлайн: схема типа или значок, не фото конкретной модели</div>';
     if(!i.image_label)return "";
     const isPhoto=i.image_kind==="supplier-photo"||i.image_kind==="representative-photo";
@@ -162,9 +166,9 @@
         ${thumb(i)}
         <div class="impa-meta">
           <div class="impa-code">IMPA ${esc(i.code)} <i>${esc(i.uom)}</i></div>
-          <b>${esc(i.name)}</b>
-          ${i.ru?'<p>'+esc(i.ru)+'</p>':""}
-          <small>${esc(i.category)} · ${esc(labelSection(i.section))}</small>${i.audit_status==="conflict"?'<small style="color:#a46b18">⚠ Нужна сверка</small>':""}
+          <b>${esc(i.audit_display_ru||i.ru||i.name)}</b>
+          <p>${esc(i.name)}</p>
+          <small>${esc(i.category)} · ${esc(labelSection(i.section))}</small>${i.audit_order_review?'<small style="color:#a46b18">⚠ Нужна сверка</small>':""}
         </div>
         <button class="impa-add" type="button" data-impa-add="${esc(i.code)}" aria-label="Добавить">＋</button>
       </article>`).join(""):'<div class="impa-empty"><b>Ничего не нашёл</b>Попробуй другой код или русское название.</div>'}
@@ -179,8 +183,8 @@
       ${imageLabel(i)}
       ${i.visual_note?'<div class="impa-visual-note">'+esc(i.visual_note)+'</div>':""}
       <div class="impa-product-code">IMPA ${esc(i.code)}</div>
-      <h2 class="impa-product-title">${esc(i.name)}</h2>
-      <p class="impa-product-ru">${esc(i.ru||i.audit_ru_type||"Русское название не проверено")}</p>
+      <h2 class="impa-product-title">${esc(i.audit_display_ru||i.ru||i.name)}</h2>
+      <p class="impa-product-ru">${esc(i.name)}</p>
       <div class="impa-pills"><span>${esc(i.category)}</span><span>Section ${esc(i.section)}</span>${i.legacy?'<span>Ранее заказывали</span>':""}</div>
       ${auditDetails(i)}
       <div class="impa-info-grid">
@@ -257,19 +261,26 @@
   }
   function editLine(i,existing=null){
     const old=existing||draft().find(x=>x.code===i.code);
+    const variants=[{name:i.name,uom:i.uom,ru:i.ru,label:"Текущая карточка"}];
+    if(i.audit_supplier&&(i.audit_supplier.name!==i.name||i.audit_supplier.uom!==i.uom))variants.push({...i.audit_supplier,ru:"",label:"Список поставщика"});
+    if(old&&!variants.some(v=>v.name===old.name&&v.uom===old.uom))variants.push({name:old.name,uom:old.uom,ru:old.ru,label:"Сохранённая заявка"});
+    const previous=old?variants.findIndex(v=>v.name===old.name&&v.uom===old.uom):-1;
+    const mustChoose=!!i.audit_order_review&&!old;
     const back=document.createElement("div");back.className="impa-sheetback";
     back.innerHTML=`<div class="impa-sheet">
       <div class="impa-sheet-handle"></div>
       <h3>${esc(i.ru||i.name)}</h3><p>IMPA ${esc(i.code)} · ${esc(i.name)}</p>
-      ${i.audit_status==="conflict"?auditDetails(i):""}
+      ${i.audit_order_review?auditDetails(i):""}
+      <div class="impa-field"><label>Описание и единица заказа</label><select id="impa-variant" style="width:100%;min-height:44px">${mustChoose?'<option value="">Выбери после сверки</option>':""}${variants.map((v,n)=>'<option value="'+n+'" '+(!mustChoose&&n===Math.max(0,previous)?'selected':'')+'>'+esc(v.label+" · "+v.name+" · "+v.uom)+'</option>').join("")}</select></div>
       ${old&&(old.uom!==i.uom||old.name!==i.name)?'<div class="impa-note">Каталог изменился. Проверь количество и выбери актуальную единицу; исходный черновик не изменён.</div>':""}
-      <div class="impa-field"><label>Количество</label><div class="impa-qty"><button type="button" data-qminus>−</button><input id="impa-qty" type="number" inputmode="decimal" min="0.001" step="1" value="${esc(old?.qty||1)}"><button type="button" data-qplus>＋</button><select id="impa-uom">${[...new Set([i.uom,old?.uom].filter(Boolean))].map(u=>'<option '+(u===(old?.uom||i.uom)?'selected':'')+'>'+esc(u)+'</option>').join("")}</select></div></div>
+      <div class="impa-field"><label>Количество</label><div class="impa-qty"><button type="button" data-qminus>−</button><input id="impa-qty" type="number" inputmode="decimal" min="0.001" step="1" value="${esc(old?.qty||1)}"><button type="button" data-qplus>＋</button><span id="impa-uom">${esc(mustChoose?"—":variants[Math.max(0,previous)].uom)}</span></div></div>
       <div class="impa-field"><label>Комментарий для поставщика (English)</label><textarea id="impa-comment" maxlength="300" placeholder="Например: Prefer 5–7 L if available">${esc(old?.comment||"")}</textarea></div>
       <button class="impa-primary" type="button" data-save-line>${old?"Сохранить":"Добавить в заявку"}</button>
       <button class="impa-secondary" style="margin-top:8px" type="button" data-sheet-close>Отмена</button>
     </div>`;
     document.body.appendChild(back);
-    const q=$("#impa-qty",back);
+    const q=$("#impa-qty",back),variant=$("#impa-variant",back);
+    variant.onchange=()=>{$("#impa-uom",back).textContent=variant.value===""?"—":variants[Number(variant.value)].uom};
     $("[data-qminus]",back).onclick=()=>q.value=String(Math.max(1,Number(q.value||1)-1));
     $("[data-qplus]",back).onclick=()=>q.value=String(Number(q.value||0)+1);
     const closeSheet=()=>back.remove();
@@ -277,15 +288,17 @@
     back.onclick=e=>{if(e.target===back)closeSheet()};
     $("[data-save-line]",back).onclick=()=>{
       const qty=Number(q.value||0);if(!(qty>0)||!Number.isFinite(qty)||qty>100000000){q.focus();return}
-      if(i.audit_status==="conflict"&&!confirm("У этого кода есть расхождения источников. Ты проверил нужную модель, размер и единицу заказа?"))return;
+      if(variant.value===""){variant.focus();return}const chosen=variants[Number(variant.value)];if(!chosen)return;
+      if(i.audit_order_review&&!confirm("Ты проверил выбранное описание, модель и единицу заказа у поставщика?"))return;
+      if(old&&(chosen.name!==old.name||chosen.uom!==old.uom)&&!confirm("Изменить описание или единицу существующей заявки? Количество не пересчитывается автоматически."))return;
       const d=draft().filter(x=>x.code!==i.code);
-      d.push({...i,qty,uom:$("#impa-uom",back).value||i.uom,comment:$("#impa-comment",back).value.trim()});
+      d.push({...i,name:chosen.name,ru:chosen.ru||"",qty,uom:chosen.uom,order_source:chosen.label,comment:$("#impa-comment",back).value.trim()});
       write(KEY_DRAFT,d);closeSheet();render();
     };
   }
   function exportSheet(){
     const d=draft();if(!d.length)return;
-    const issues=d.filter(x=>{const i=DATA.items.find(i=>i.code===x.code);return !i||i.audit_status==="conflict"||x.uom!==i.uom||x.name!==i.name});
+    const issues=d.filter(x=>{const i=DATA.items.find(i=>i.code===x.code);return !i||i.audit_order_review||x.uom!==i.uom||x.name!==i.name});
     if(issues.length&&!confirm("Проверь перед отправкой "+issues.length+" поз.: "+issues.slice(0,12).map(x=>x.code).join(", ")+(issues.length>12?"…":"")+". Есть расхождения или старые данные черновика. Экспортировать как есть?"))return;
     const back=document.createElement("div");back.className="impa-sheetback";
     const user=window.KAMBUZ_CONTRACTS.storage.getItem("kambuz_user")||"";
@@ -393,7 +406,7 @@
   function close(){root?.remove();root=null}
   function appendSuggested(lines){
     const d=draft(),seen=new Set(d.map(x=>String(x.code)));let count=0;
-    for(const x of lines){const code=String(x.code),i=DATA.items.find(i=>String(i.code)===code),qty=Number(x.qty);if(!i||i.audit_status==="conflict"||seen.has(code)||!Number.isFinite(qty)||qty<=0||qty>100000000||i.uom!==x.uom)continue;d.push({...i,qty,comment:""});seen.add(code);count++}
+    for(const x of lines){const code=String(x.code),i=DATA.items.find(i=>String(i.code)===code),qty=Number(x.qty);if(!i||i.audit_order_review||seen.has(code)||!Number.isFinite(qty)||qty<=0||qty>100000000||i.uom!==x.uom)continue;d.push({...i,qty,comment:""});seen.add(code);count++}
     if(count)saveDraft(d);return count;
   }
   function openDraft(){open();state.view="draft";state.selected=null;render()}
