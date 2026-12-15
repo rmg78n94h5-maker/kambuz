@@ -96,7 +96,7 @@
 
 (function reconcile(root,rows){
  const d=root.KAMBUZ_IMPA_DATA,by=new Map(d.items.map(i=>[i.code,i])),out={checked:0,newOnline:0,missing:[],mismatch:[],updated:[]};
- const norm=s=>String(s).toUpperCase().replace(/[\s,]+/g," ").trim();
+ const norm=s=>String(s).toUpperCase().replace(/\s*X\s*(?=\d)/g,"X").replace(/[\s,]+/g," ").trim();
  for(const r of rows){
    const i=by.get(r.code);if(!i){out.missing.push(r.code);continue}
    const ok=r.need.every(t=>norm(i.name).includes(norm(t)));

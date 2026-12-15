@@ -1,10 +1,10 @@
 # Public source reconciliation 5.2.5-beta.2
 
-Individual variant facts (code/type/size or volume/order unit) compared with public ShipServ family pages on 2026-12-15. Current local English descriptions and units are preserved; mismatches are explicitly flagged rather than silently overwritten. No code added or removed. Existing supplier conflicts remain flagged. No claim that these public pages are the current official licensed IMPA database, nor that images are verified. No stock or draft mutation. End-to-end iPhone testing not performed.
+Item facts checked against public ShipServ pages, 2026-12-15. Formatting-only differences (spaces around dimension separators) are normalized. No new code, changed English order name, changed order unit, removed prior review flag, or modification to saved drafts. Public source check is not the licensed official IMPA dataset or verified product images. Missing codes listed here exist on the public family page but were not in the existing working catalogue; they are not added automatically. Historical descriptions remain separately visible. No iPhone end-to-end testing.
 
 {
-  "checked": 117,
-  "newOnline": 114,
+  "checked": 118,
+  "newOnline": 115,
   "missing": [
     "171722",
     "171723",
@@ -27,33 +27,11 @@ Individual variant facts (code/type/size or volume/order unit) compared with pub
     "172464",
     "172465"
   ],
-  "mismatch": [
-    {
-      "code": "174108",
-      "name": "BOTTLE BRUSH 75MM X 140MM",
-      "uom": "PCS",
-      "expected": [
-        "BOTTLE BRUSH",
-        "75MMX140MM"
-      ],
-      "expectedUnit": "PCS"
-    }
-  ],
-  "updated": 111,
-  "allOnline": 184,
-  "reviewRequired": 160,
-  "tests": [
-    "all 2558 retained",
-    "no English or order unit silently overwritten",
-    "checked records exact source matches",
-    "steel pan checked",
-    "ladle checked",
-    "Scotch-Brite conflict still requires supplier review",
-    "no previously flagged code released",
-    "images not marked verified",
-    "Russian names retained",
-    "versioned offline shell"
-  ]
+  "mismatch": [],
+  "updated": 112,
+  "allOnline": 185,
+  "reviewRequired": 159,
+  "descriptive": 542
 }
 
 Official data licence: https://www.marinestoresguide.com/data-licence
