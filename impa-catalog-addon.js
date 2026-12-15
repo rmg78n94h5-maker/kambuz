@@ -44,7 +44,7 @@
       }
       if(state.category==="Избранное")return f.has(i.code);
       if(state.category==="Нужна сверка")return i.audit_status==="conflict";
-      if(state.category==="Без перевода")return ["missing","keyword_or_short","type_only"].includes(i.audit_ru_kind);
+      if(state.category==="Без полного перевода")return i.audit_ru_kind!=="descriptive";
       if(state.category!=="Все"&&i.category!==state.category)return false;
       return true;
     });
@@ -84,6 +84,7 @@
     else if(i.audit_scan_prefix?.length&&!i.audit_page)h+='<br>Похожие коды (только префикс): PDF стр. '+esc(i.audit_scan_prefix.join(", "))+'; точное совпадение не подтверждено.';
     if(i.audit_bulk_presence===false)h+='<br>Нет совпадения в загруженном списке поставщика.';
     if(i.audit_ru_kind==="missing")h+='<br>Русского названия пока нет.';
+    if(i.audit_ru_kind==="not_reviewed")h+='<br>Русское описание ещё не сверено вручную.';
     return h+'</div>';
   }
   function imageHtml(i,cls="impa-thumb"){
@@ -142,7 +143,7 @@
           <button type="button" data-impa-clear ${state.query?"":"hidden"}>✕</button>
         </div>
         <div class="impa-chips">
-          ${["Все","Кухня","Посуда","Оборудование","Расходники","Уборка","Химия","Бельё","Санузлы","Избранное","Нужна сверка","Без перевода"].map(c=>`<button class="impa-chip ${state.category===c?"active":""}" type="button" data-impa-cat="${esc(c)}">${esc(c)}</button>`).join("")}
+          ${["Все","Кухня","Посуда","Оборудование","Расходники","Уборка","Химия","Бельё","Санузлы","Избранное","Нужна сверка","Без полного перевода"].map(c=>`<button class="impa-chip ${state.category===c?"active":""}" type="button" data-impa-cat="${esc(c)}">${esc(c)}</button>`).join("")}
         </div>
       </div>
       <div class="impa-body" id="impa-body"></div>
