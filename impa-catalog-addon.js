@@ -1,5 +1,5 @@
 (()=>{
-  const VERSION="1.1.2";
+  const VERSION="1.1.3";
   const DATA=window.KAMBUZ_IMPA_DATA||{items:[],sections:{}};
   const KEY_DRAFT="kambuz_impa_draft_v1";
   const KEY_FAV="kambuz_impa_favorites_v1";
@@ -195,6 +195,9 @@
         <div><small>Раздел IMPA</small><b>${esc(labelSection(i.section))}</b></div>
       </div>
       ${i.audit_pack?'<div class="impa-visual-note"><b>Фасовка поставки:</b> '+esc(i.audit_pack.quantity)+' шт. / коробка. В заявке количество указывается в штуках, не коробках.</div>':""}
+      ${i.audit_related_code?'<div class="impa-visual-note">Связанная позиция (ёмкость / крышка): IMPA '+esc(i.audit_related_code)+'</div>':""}
+      ${i.audit_order_note?'<div class="impa-visual-note">'+esc(i.audit_order_note)+'</div>':""}
+      ${i.audit_set_count?'<div class="impa-visual-note">В комплекте '+esc(i.audit_set_count)+' изделий. В заявке количество указывается в комплектах (SET).</div>':""}
       <button class="impa-primary" type="button" data-impa-add="${esc(i.code)}">＋ В заявку</button>
       <button class="impa-secondary" style="margin-top:8px" type="button" data-impa-link="${esc(i.code)}">Связать со складом</button>
       <button class="impa-secondary" style="margin-top:8px" type="button" data-impa-fav="${esc(i.code)}">${inFav?"♥ Убрать из избранного":"♡ В избранное"}</button>
@@ -275,6 +278,8 @@
       <div class="impa-sheet-handle"></div>
       <h3>${esc(i.audit_display_ru||i.ru||i.name)}</h3><p>IMPA ${esc(i.code)} · ${esc(i.name)}</p>
       ${i.audit_order_review?auditDetails(i):""}
+      ${i.audit_set_count?'<div class="impa-note">Количество в комплектах (SET), в одном комплекте '+esc(i.audit_set_count)+' изделий.</div>':""}
+      ${i.audit_order_note?'<div class="impa-note">'+esc(i.audit_order_note)+'</div>':""}
       ${i.audit_pack?'<div class="impa-note">Указывай количество в штуках. Стандартная упаковка: '+esc(i.audit_pack.quantity)+' шт. в коробке.</div>':""}
       <div class="impa-field"><label>Описание и единица заказа</label><select id="impa-variant" style="width:100%;min-height:44px">${mustChoose?'<option value="">Выбери после сверки</option>':""}${variants.map((v,n)=>'<option value="'+n+'" '+(!mustChoose&&n===Math.max(0,previous)?'selected':'')+'>'+esc(v.label+" · "+v.name+" · "+v.uom)+'</option>').join("")}</select></div>
       ${old&&(old.uom!==i.uom||old.name!==i.name)?'<div class="impa-note">Каталог изменился. Проверь количество и выбери актуальную единицу; исходный черновик не изменён.</div>':""}
