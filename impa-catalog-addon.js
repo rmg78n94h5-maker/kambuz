@@ -71,7 +71,7 @@
     const shape=paths[i.audit_kind];if(!shape)return "";
     return '<div style="width:100%;height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;color:#64818b"><svg viewBox="0 0 80 80" width="70%" height="70%" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">'+shape+'</svg><small style="font-size:9px;line-height:1">Схема типа</small></div>';
   }
-  function auditLabel(i){return i.audit_order_review?"Нужна сверка":i.audit_status==="edition_checked"?"Историческая таблица проверена":i.audit_status==="supplier_record"?"Позиция из списка поставщика":"Источник не подтверждён"}
+  function auditLabel(i){return i.audit_modern?(i.audit_order_review?"Онлайн-код подтверждён · уточнить у поставщика":"Онлайн-каталог проверен"):i.audit_order_review?"Нужна сверка":i.audit_status==="edition_checked"?"Историческая таблица проверена":i.audit_status==="supplier_record"?"Позиция из списка поставщика":"Источник не подтверждён"}
   function auditDetails(i){
     let h='<div class="impa-visual-note"><b>'+auditLabel(i)+'</b>';
     if(i.audit_page)h+='<br>Marine Stores Guide, 3-е изд., 1998 · PDF стр. '+esc(i.audit_page)+' (раздел '+esc(i.audit_printed)+')';
@@ -79,6 +79,7 @@
     if(i.audit_correction)h+='<br>'+esc(i.audit_correction);
     if(i.audit_edition_record)h+='<br><b>Издание 1998 г.:</b> '+esc(i.audit_edition_record.ru)+' · '+esc(i.audit_edition_record.uom);
     if(i.audit_original&&(i.audit_original.name!==i.name||i.audit_original.uom!==i.uom))h+='<br>Прежняя запись: '+esc(i.audit_original.name)+' · '+esc(i.audit_original.uom);
+    if(i.audit_modern)h+='<br><b>ShipServ IMPA:</b> <a href="'+esc(i.audit_modern.url)+'" target="_blank" rel="noopener noreferrer">Источник · '+esc(i.audit_modern.checked)+'</a>';
     if(i.audit_supplier&&(i.audit_comparison==="different"||i.audit_order_review))h+='<br>Список поставщика: '+esc(i.audit_supplier.name)+' · '+esc(i.audit_supplier.uom);
     if(i.audit_ru_kind==="keyword_or_short"||i.audit_ru_kind==="type_only")h+='<br>Русское название и извлечённые параметры; не полный ручной перевод. Английское описание сохранено.';
     if(i.audit_ru_type&&i.audit_ru_type!==i.ru)h+='<br>Тип: '+esc(i.audit_ru_type);
@@ -159,7 +160,7 @@
     const items=all.slice(0,state.limit);
     const left=Math.max(0,all.length-items.length);
     return `
-      <div class="impa-intro"><small>Судовой справочник</small><b>Только камбуз и быт</b><p>Продукты, одежда, малярка и техническая химия убраны. Поиск по всему каталогу. ${DATA.audit?("Автопроверка: "+(DATA.audit.allReviewed||DATA.items.length)+" · вручную по изданию 1998: "+DATA.audit.checked+" · требуют сверки: "+DATA.audit.openConflicts):""}. Сверка со старым изданием не гарантирует актуальность у поставщика.</p></div>
+      <div class="impa-intro"><small>Судовой справочник</small><b>Только камбуз и быт</b><p>Продукты, одежда, малярка и техническая химия убраны. Поиск по всему каталогу. ${DATA.audit?("Автопроверка: "+(DATA.audit.allReviewed||DATA.items.length)+" · вручную по изданию 1998: "+DATA.audit.checked+" · онлайн: "+(DATA.audit.modernChecked||0)+" · требуют сверки: "+(DATA.audit.reviewRequired||0)):""}. Сверка со старым изданием не гарантирует актуальность у поставщика.</p></div>
       <div class="impa-section-head"><div><b>${state.query?"Поиск":state.category==="Все"?"Каталог":esc(state.category)}</b><small>${all.length} найдено · показано ${items.length}</small></div><small>IMPA</small></div>
       <div class="impa-grid">
       ${items.length?items.map(i=>`<article class="impa-item" data-impa-item="${esc(i.code)}">
@@ -262,7 +263,7 @@
   function editLine(i,existing=null){
     const old=existing||draft().find(x=>x.code===i.code);
     const variants=[{name:i.name,uom:i.uom,ru:i.ru,label:"Текущая карточка"}];
-    if(i.audit_supplier&&(i.audit_supplier.name!==i.name||i.audit_supplier.uom!==i.uom))variants.push({...i.audit_supplier,ru:"",label:"Список поставщика"});
+    if(!i.audit_modern&&i.audit_supplier&&(i.audit_supplier.name!==i.name||i.audit_supplier.uom!==i.uom))variants.push({...i.audit_supplier,ru:"",label:"Список поставщика"});
     if(old&&!variants.some(v=>v.name===old.name&&v.uom===old.uom))variants.push({name:old.name,uom:old.uom,ru:old.ru,label:"Сохранённая заявка"});
     const previous=old?variants.findIndex(v=>v.name===old.name&&v.uom===old.uom):-1;
     const mustChoose=!!i.audit_order_review&&!old;

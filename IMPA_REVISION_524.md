@@ -1,14 +1,14 @@
 # IMPA catalogue revision 5.2.4 beta 1
 
-All 2558 working rows compared against the locally bundled supplier catalogue, including full description and order unit, not just numeric token differences. Same text is not independent confirmation because most entries originate in the supplier list. Manual facts transcribed from the user-supplied third edition PDF visual pages 36–38, 40, 66–70, 82, 96, 102, 104, 442–444. No current vendor verification. Historical rows with differences retain both variants; confirmed corrections limited to supplier and historical agreement. Russian display labels include explicit source dimensions, capacity, materials and other extracted qualifiers; these are not claimed complete manual translations. All existing warehouse records, links and saved draft contents untouched. New draft entry requires selecting a variant for review items; automatic proposal excludes conflicts and unsupported codes. Old draft editing preserves the chosen description and order unit unless explicitly changed; no quantity conversion inferred. Critical unverified images hidden. Existing generic offline schematics are not product photos. Remaining unverified rows, current manufacturer compatibility, all images, and iPhone end-to-end testing remain open. No full manual catalogue certification.
+All 2558 rows compared with the bundled historical supplier list. Matching inherited records are not independent validation. Historical PDF page evidence for 456 records; 357 newly transcribed from visual tables. Explicitly inspected online ShipServ catalogue records are identified by source URL and date in the CSV. Where historical sizes or models disagree with the online source, the online variant takes precedence, with historical evidence retained. The source does not establish supplier availability or the latest official IMPA edition. Russian structured labels preserve known parameters but are not all complete manual translations. Review flags exclude automatic proposals; an order variant must be chosen explicitly. Existing saved drafts and stock remain untouched. Unverified photos and iPhone end-to-end testing remain open. No full manual certification.
 
 {
   "total": 2558,
   "checked": 456,
-  "correctedUnits": 1,
+  "correctedUnits": 6,
   "rawUnitDifferences": 32,
   "unitNotation": 9,
-  "openConflicts": 46,
+  "openConflicts": 28,
   "unknownRussian": 0,
   "schematics": 99,
   "allReviewed": 2558,
@@ -31,15 +31,18 @@ All 2558 working rows compared against the locally bundled supplier catalogue, i
   "manualPrevious": 99,
   "manualNew": 357,
   "manualTotal": 456,
-  "correctedDescriptions": 40,
-  "unresolved": 46,
-  "critical": 11,
-  "sourceUnconfirmed": 124,
-  "ruDetailed": 449,
-  "ruStructured": 1981,
-  "ruWithoutSpecs": 128,
+  "correctedDescriptions": 33,
+  "unresolved": 28,
+  "critical": 1,
+  "sourceUnconfirmed": 112,
+  "ruDetailed": 479,
+  "ruStructured": 1953,
+  "ruWithoutSpecs": 126,
   "invalid": 0,
-  "revision": "5.2.4"
+  "revision": "5.2.4",
+  "modernChecked": 61,
+  "modernSupplierMissingResolved": 12,
+  "reviewRequired": 161
 }
 
-Tests: full catalogue processed; source comparison partitions catalogue; unique valid identifiers and order units; correct colander diameters; correct soup container capacities; correct bedspread colors; correct C48 unit; correct sanitation models; all nine unconfirmed brazier codes require review; historical SET discrepancy retained; manual rows preserve evidence; all previous manual rows retained; source names changed only explicit supported corrections; all entries display Russian label; all unsafe sources blocked from automatic proposals; script load and cache.
+Tests: original historical audit tests (16), followed by final online reconciliation checks (16) and UI JavaScript syntax check. The later online checks supersede historical-only assertions on colander sizes, bedspreads and sanitary models.
