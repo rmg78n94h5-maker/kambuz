@@ -1,5 +1,5 @@
 (()=>{
-  const VERSION="1.1.5";
+  const VERSION="1.1.6";
   const DATA=window.KAMBUZ_IMPA_DATA||{items:[],sections:{}};
   const KEY_DRAFT="kambuz_impa_draft_v1";
   const KEY_FAV="kambuz_impa_favorites_v1";
@@ -196,6 +196,7 @@
       </div>
       ${i.audit_pack?'<div class="impa-visual-note"><b>Фасовка поставки:</b> '+esc(i.audit_pack.quantity)+' шт. / коробка. В заявке количество указывается в штуках, не коробках.</div>':""}
       ${i.audit_related_code?'<div class="impa-visual-note">Связанная позиция: IMPA '+esc(i.audit_related_code)+'</div>':""}
+      ${i.audit_voltage?'<div class="impa-visual-note"><b>Напряжение по каталогу:</b> '+esc(i.audit_voltage)+(i.audit_power?' · '+esc(i.audit_power):'')+'</div>':""}
       ${i.audit_order_note?'<div class="impa-visual-note">'+esc(i.audit_order_note)+'</div>':""}
       ${i.audit_set_count?'<div class="impa-visual-note">В комплекте '+esc(i.audit_set_count)+' изделий. В заявке количество указывается в комплектах (SET).</div>':""}
       ${i.audit_order_contents?'<div class="impa-visual-note"><b>Содержимое единицы заказа:</b> '+esc(i.audit_order_contents)+'</div>':""}
@@ -283,6 +284,7 @@
       ${i.audit_order_contents?'<div class="impa-note">В одной единице заказа: '+esc(i.audit_order_contents)+'.</div>':""}
       ${i.audit_safety_note?'<div class="impa-note">'+esc(i.audit_safety_note)+'</div>':""}
       ${i.audit_set_count?'<div class="impa-note">Количество в комплектах (SET), в одном комплекте '+esc(i.audit_set_count)+' изделий.</div>':""}
+      ${i.audit_voltage?'<div class="impa-note"><b>Напряжение: '+esc(i.audit_voltage)+'</b></div>':""}
       ${i.audit_order_note?'<div class="impa-note">'+esc(i.audit_order_note)+'</div>':""}
       ${i.audit_pack?'<div class="impa-note">Указывай количество в штуках. Стандартная упаковка: '+esc(i.audit_pack.quantity)+' шт. в коробке.</div>':""}
       <div class="impa-field"><label>Описание и единица заказа</label><select id="impa-variant" style="width:100%;min-height:44px">${mustChoose?'<option value="">Выбери после сверки</option>':""}${variants.map((v,n)=>'<option value="'+n+'" '+(!mustChoose&&n===Math.max(0,previous)?'selected':'')+'>'+esc(v.label+" · "+v.name+" · "+v.uom)+'</option>').join("")}</select></div>
