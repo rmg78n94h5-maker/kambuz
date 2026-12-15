@@ -36,7 +36,7 @@ All 2558 records processed, specific Russian terminology repaired, mixed-unit di
   "critical": 1,
   "sourceUnconfirmed": 111,
   "ruDetailed": 486,
-  "ruStructured": 2067,
+  "ruStructured": 2072,
   "ruWithoutSpecs": 70,
   "invalid": 0,
   "revision": "5.2.5",
@@ -44,8 +44,8 @@ All 2558 records processed, specific Russian terminology repaired, mixed-unit di
   "modernSupplierMissingResolved": 12,
   "reviewRequired": 159,
   "rowsProcessed": 2558,
-  "specificTypesAdded": 703,
-  "typesMissing": 5,
+  "specificTypesAdded": 708,
+  "typesMissing": 0,
   "parameterRows": 2488,
   "verifiedPublicThisPass": 12,
   "publicEvidenceTotal": 70,
@@ -53,7 +53,9 @@ All 2558 records processed, specific Russian terminology repaired, mixed-unit di
   "displayNamesChanged": 1099,
   "manualHistorical": 456,
   "sourceTextPreserved": 2557,
-  "staleSearchAliasesRemoved": 883
+  "staleSearchAliasesRemoved": 1032
 }
 
 Tests: full 2558 rows; English names changed only exact source correction; units unchanged; mustard pot not saucepan; dust pan not frying pan; apple corer not apple; bread pan not plate; laundry detergent not soap bar; Scotch-Brite code current evidence; supplier conflicting variant retains review; correct SOAP typo; unconfirmed soup code retained and excluded; no cross-code image fallback; historical record count preserved; all codes unchanged; mixed dimension extraction preserves all terms; pack quantity extracted; faucet inch size preserved; load order and offline cache
+
+Final checks: all remaining five unmapped Russian types handled; old generic search labels excluded from independently described records. All 2558 codes retained. The structured Russian labels do not imply official independent source confirmation.
