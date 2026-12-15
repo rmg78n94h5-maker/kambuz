@@ -1,5 +1,5 @@
 (()=>{
-  const VERSION="1.1.3";
+  const VERSION="1.1.4";
   const DATA=window.KAMBUZ_IMPA_DATA||{items:[],sections:{}};
   const KEY_DRAFT="kambuz_impa_draft_v1";
   const KEY_FAV="kambuz_impa_favorites_v1";
@@ -195,9 +195,11 @@
         <div><small>Раздел IMPA</small><b>${esc(labelSection(i.section))}</b></div>
       </div>
       ${i.audit_pack?'<div class="impa-visual-note"><b>Фасовка поставки:</b> '+esc(i.audit_pack.quantity)+' шт. / коробка. В заявке количество указывается в штуках, не коробках.</div>':""}
-      ${i.audit_related_code?'<div class="impa-visual-note">Связанная позиция (ёмкость / крышка): IMPA '+esc(i.audit_related_code)+'</div>':""}
+      ${i.audit_related_code?'<div class="impa-visual-note">Связанная позиция: IMPA '+esc(i.audit_related_code)+'</div>':""}
       ${i.audit_order_note?'<div class="impa-visual-note">'+esc(i.audit_order_note)+'</div>':""}
       ${i.audit_set_count?'<div class="impa-visual-note">В комплекте '+esc(i.audit_set_count)+' изделий. В заявке количество указывается в комплектах (SET).</div>':""}
+      ${i.audit_order_contents?'<div class="impa-visual-note"><b>Содержимое единицы заказа:</b> '+esc(i.audit_order_contents)+'</div>':""}
+      ${i.audit_safety_note?'<div class="impa-visual-note"><b>Безопасность:</b> '+esc(i.audit_safety_note)+'</div>':""}
       <button class="impa-primary" type="button" data-impa-add="${esc(i.code)}">＋ В заявку</button>
       <button class="impa-secondary" style="margin-top:8px" type="button" data-impa-link="${esc(i.code)}">Связать со складом</button>
       <button class="impa-secondary" style="margin-top:8px" type="button" data-impa-fav="${esc(i.code)}">${inFav?"♥ Убрать из избранного":"♡ В избранное"}</button>
@@ -278,6 +280,8 @@
       <div class="impa-sheet-handle"></div>
       <h3>${esc(i.audit_display_ru||i.ru||i.name)}</h3><p>IMPA ${esc(i.code)} · ${esc(i.name)}</p>
       ${i.audit_order_review?auditDetails(i):""}
+      ${i.audit_order_contents?'<div class="impa-note">В одной единице заказа: '+esc(i.audit_order_contents)+'.</div>':""}
+      ${i.audit_safety_note?'<div class="impa-note">'+esc(i.audit_safety_note)+'</div>':""}
       ${i.audit_set_count?'<div class="impa-note">Количество в комплектах (SET), в одном комплекте '+esc(i.audit_set_count)+' изделий.</div>':""}
       ${i.audit_order_note?'<div class="impa-note">'+esc(i.audit_order_note)+'</div>':""}
       ${i.audit_pack?'<div class="impa-note">Указывай количество в штуках. Стандартная упаковка: '+esc(i.audit_pack.quantity)+' шт. в коробке.</div>':""}
