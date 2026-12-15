@@ -1,6 +1,6 @@
 (() => {
   if(window.CREWSTOCK_RECOVERY?.blocked){window.CREWSTOCK_RECOVERY.open();return}
-  const APP_VERSION = "5.2.1-beta.1";
+  const APP_VERSION = "5.2.1-beta.2";
   const CATEGORIES = ["Химия","Хозтовары","Посуда","Инвентарь","Продукты"];
   const UNITS = ["шт.","бут.","упак.","рулон","пачка","кг","г","л","мл","компл."];
   const WRITE_OFF_REASONS = ["Брак","Повреждение","Протечка","Разбилось","Просрочено","Потеряно","Выброшено","Ошибка поставки","Другое"];
@@ -141,7 +141,7 @@
         const current=Number(item.qty||0);
         if(task.type==="receipt")item.qty=current+Number(task.quantity||0);
         else if(task.type==="adjustment")item.qty=Number(task.target_qty??task.new_qty??current);
-        else item.qty=Math.max(0,current-Number(task.quantity||0));
+        else item.qty=current-Number(task.quantity||0);
       }
       item._pending=true;item._pending_count=(item._pending_count||0)+1;
     }
@@ -400,6 +400,7 @@
     root.innerHTML=shell((views[state.tab]||home)()); bind();
   }
 
+  function negativeStockNotice(){const rows=state.items.filter(i=>Number(i.qty)<0);if(!rows.length)return "";return `<div class="error-box" role="status"><b>Расхождение остатков: ${rows.length} поз.</b><div>Данные сохранены без изменений. Проверь фактический остаток; остальные товары доступны.</div>${rows.slice(0,5).map(i=>`<div>${esc(itemLabel(i))}: ${fmt(i.qty)} ${esc(i.unit)}</div>`).join("")}${rows.length>5?`<div>И ещё ${rows.length-5} поз.</div>`:""}<button type="button" class="secondary compact" data-action="cs51-low">Открыть остатки</button></div>`}
   function home(){
     const q=getQueue(),deleted=new Set(q.filter(o=>o.kind==="operation_delete").map(o=>o.operation_id)),today=localDateKey();
     const d=window.CREWSTOCK_41.dashboard(state.items,state.ops.filter(o=>!deleted.has(o.id)),today,localDateKey);
@@ -409,6 +410,7 @@
     const work=window.CREWSTOCK_WORK?.homeSummary()||"Рабочие задачи и журналы",assets=window.CREWSTOCK_ASSETS?.homeSummary(state.items)||"Оборудование, партии и возвраты";
     const f=favorites(),clean=window.KAMBUZ_CONTRACTS.storage.getItem("kambuz_last_clean_sync");
     return csHeading("Обзор","Текущий контракт · "+today,"")+
+      negativeStockNotice()+
       '<div class="home-search"><span>⌕</span><input id="home-search" placeholder="Найти товар" autocomplete="off"></div>'+
       '<div class="cs51-overview"><button type="button" data-tab="stock"><small>Позиций на складе</small><strong>'+state.items.length+'</strong></button><button type="button" data-action="cs51-low"><small>На минимуме / ниже</small><strong>'+low+'</strong><span>Нет в наличии: '+zero+'</span></button><button type="button" data-tab="finance"><small>Провизия · сегодня</small><strong>'+esc(money(d.cost.food))+'</strong></button><button type="button" data-tab="finance"><small>Хозснабжение · сегодня</small><strong>'+esc(money(d.cost.stores))+'</strong></button></div>'+
       (d.cost.missing||d.cost.unknown?'<p class="cs51-muted">По известным ценам · без цены: '+d.cost.missing+' · без карточки: '+d.cost.unknown+'</p>':'')+
@@ -459,7 +461,8 @@
     const low=state.items.filter(i=>Number(i.qty)<=Number(i.min_qty||0)).length;
     return `<div class="page-head maritime-page-head"><div><div class="eyebrow">Каталог</div><h2>Склад</h2><p>${state.items.length} позиций · ${low} требуют внимания</p></div><button class="secondary compact maritime-add" data-action="add-item"><span>＋</span>Товар</button></div>
       <div class="cs51-stock-links"><button class="secondary compact" data-tab="stocktools">Действия склада ›</button><button class="secondary compact" data-tab="history">История ›</button></div>
-      <div class="stock-search-card">
+      ${negativeStockNotice()}
+       <div class="stock-search-card">
         <div class="search"><div class="search-input-wrap"><span class="stock-search-icon">⌕</span><input id="search" placeholder="Название товара" value="${esc(state.query)}" autocomplete="off"><button type="button" id="search-clear" class="search-clear" aria-label="Очистить поиск" ${state.query?"":"hidden"}>×</button></div></div>
         <div class="stock-toolbar"><button class="secondary compact ${activeFilterCount()?"active-filter":""}" data-action="stock-filter"><span>☷</span>Фильтр${activeFilterCount()?` · ${activeFilterCount()}`:""}</button><button class="secondary compact" data-action="stock-sort"><span>↕</span>${sortLabel()}</button></div>
         ${activeFilterCount()?`<div class="active-filter-bar"><span>Фильтры включены · найдено ${filtered.length}</span><button data-action="stock-filter-reset">Сбросить</button></div>`:""}
@@ -473,7 +476,7 @@
     const empty=Number(i.qty)<=0;
     const pending=pendingForItem(i.id);
     const qtyText=`${fmt(i.qty)} ${esc(i.unit)}`;
-    const status=pending?"Ожидает":empty?"Нет":low?"Мало":"В наличии";
+    const status=Number(i.qty)<0?"Расхождение":pending?"Ожидает":empty?"Нет":low?"Мало":"В наличии";
     const statusClass=pending?"pending":empty?"out":low?"low":"ok";
     return `<button class="item maritime-item" data-item="${i.id}">
       <div class="item-avatar">${esc((i.brand||i.name||"?").slice(0,1).toUpperCase())}</div>
@@ -747,7 +750,7 @@
     const history=itemOps.slice(0,8).map(o=>`<div class="mini-history"><span><b>${labelType(o.type)}</b><small>${new Date(o.created_at).toLocaleString("ru-RU")} · ${esc(o.user_name||"Пользователь")}</small></span><strong>${sign(o.type)}${fmt(o.quantity)} ${esc(o.unit||i.unit)}</strong></div>`).join("")||'<div class="empty small">По товару ещё нет операций</div>';
     const pending=pendingForItem(i.id),rv=reportAmountFromStock(i);
     const low=Number(i.qty)<=Number(i.min_qty||0);
-    const stockLabel=Number(i.qty)<=0?"Нет в наличии":low?"Низкий остаток":"В наличии";
+    const stockLabel=Number(i.qty)<0?"Расхождение остатка":Number(i.qty)===0?"Нет в наличии":low?"Низкий остаток":"В наличии";
     const stockClass=Number(i.qty)<=0?"out":low?"low":"ok";
     const reportHint=rv?`<div class="product-report-chip">IMO / сводка · <b>${fmt(rv.kg??rv.l)} ${rv.kg!=null?"кг":"л"}</b></div>`:"";
     const el=modal(itemLabel(i),`<div class="detail-card product-detail-card">
@@ -761,7 +764,8 @@
         <div class="big-qty ${pending?"pending-qty":""}">${fmt(i.qty)} <span>${esc(i.unit)}</span>${pending?'<span class="pending-clock big">◷</span>':""}</div>
         <div class="product-balance-meta"><span>Минимум: <b>${fmt(i.min_qty||0)} ${esc(i.unit)}</b></span><span>${esc(i.location||"Основной склад")}</span></div>
       </div>
-      ${reportHint}
+      ${Number(i.qty)<0?'<div class="error-box">Исторический отрицательный остаток. Проверь фактическое количество через «Остаток». Новый расход недоступен до исправления.</div>':""}
+       ${reportHint}
       ${pending?'<div class="detail-pending">◷ Изменение сохранено на телефоне и ожидает синхронизации</div>':""}
       <div class="detail-grid product-detail-grid">
         <div><small>Расход сегодня</small><b>${fmt(usedToday)} ${esc(i.unit)}</b></div>

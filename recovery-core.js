@@ -9,7 +9,7 @@ function parse(key,raw){
  const rows=JSON.parse(raw);
  if(!Array.isArray(rows)||rows.some(x=>!object(x)||typeof x.id!=="string"||!x.id))throw Error("Некорректный список");
  if(new Set(rows.map(x=>x.id)).size!==rows.length)throw Error("Повтор ID");
- if(key===KEYS[0]&&rows.some(x=>!number(x.qty)||Number(x.qty)<0))throw Error("Некорректный остаток");
+ if(key===KEYS[0]&&rows.some(x=>!number(x.qty)))throw Error("Некорректный остаток");
  if(key===KEYS[2]&&rows.some(x=>!["operation","item_upsert","operation_delete"].includes(x.kind||"operation")||!x.item_id&&x.kind!=="operation_delete"||((x.kind||"operation")==="operation"&&(!number(x.quantity)||Number(x.quantity)<0||!["receipt","consumption","writeoff","adjustment"].includes(x.type)))||(x.kind==="item_upsert"&&!object(x.item))||(x.kind==="operation_delete"&&!x.operation_id)))throw Error("Некорректная задача");
  return rows;
 }
