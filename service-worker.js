@@ -1,4 +1,4 @@
-const VERSION = '5.2.6-beta.1';
+const VERSION = '5.2.6-beta.2';
 const CACHE = `kambuz-shell-${VERSION}`;
 const SCOPE = self.registration.scope;
 const POLICY_CACHE = `crewstock-network-policy:${SCOPE}`;
@@ -14,14 +14,14 @@ async function putVoyage(enabled){
 const url = path => new URL(path, SCOPE).href;
 
 const CORE = [
-  './','./index.html','./contract-addon.js?v=5.2.6-beta.1','./styles.css?v=1.2.6','./maritime-theme.css?v=0.7.1','./impa-catalog.css?v=0.5.0','./app.js?v=5.2.6-beta.1','./cost-core.js?v=5.2.6-beta.1','./offline-core.js?v=5.2.6-beta.1','./recovery-core.js?v=5.2.6-beta.1','./recovery-addon.js?v=5.2.6-beta.1','./reliability-core.js?v=5.2.6-beta.1','./navigation-core.js?v=5.2.6-beta.1','./navigation.css?v=5.2.6-beta.1','./assistant-core.js?v=5.2.6-beta.1','./assistant-addon.js?v=5.2.6-beta.1','./work-core.js?v=5.2.6-beta.1','./work-addon.js?v=5.2.6-beta.1','./assets-core.js?v=5.2.6-beta.1','./assets-addon.js?v=5.2.6-beta.1','./stores-core.js?v=5.2.6-beta.1','./stores-addon.js?v=5.2.6-beta.1','./supply-core.js?v=5.2.6-beta.1','./supply-addon.js?v=5.2.6-beta.1','./supply.css?v=5.2.6-beta.1','./crewstock-41-addon.js?v=5.2.6-beta.1','./crewstock-41.css?v=5.2.6-beta.1','./config.js?v=1.2.4',
-  './auth-addon.js?v=5.2.6-beta.1','./merge-tombstone-addon.js?v=5.2.6-beta.1','./local-ops-sanitizer.js?v=5.2.6-beta.1',
-  './classification-addon.js?v=5.2.6-beta.1','./sync-resilience-addon.js?v=5.2.6-beta.1','./impa-data.js?v=0.5.3','./impa-bulk-data.js?v=1.0.0','./impa-bulk-addon.js?v=0.6.3','./impa-audit-addon.js?v=5.2.6-beta.1','./impa-full-audit.js?v=5.2.6-beta.1','./impa-revision-addon.js?v=5.2.6-beta.1','./impa-quality-addon.js?v=5.2.6-beta.1','./impa-catalog-addon.js?v=5.2.6-beta.1',
-  './offline-receipt-addon.js?v=5.2.6-beta.1','./inventory-addon.js?v=5.2.6-beta.1',
-  './duplicate-cleanup-addon.js?v=5.2.6-beta.1','./bulk-writeoff-addon.js?v=5.2.6-beta.1',
-  './imo-report-addon.js?v=5.2.6-beta.1','./item-card-addon.js?v=5.2.6-beta.1',
-  './food-cost-addon.js?v=5.2.6-beta.1','./sync-queue-ui-addon.js?v=5.2.6-beta.1',
-  './version-addon.js?v=5.2.6-beta.1','./manifest.webmanifest?v=5.2.6-beta.1','./icons/crewstock-192.png','./icons/crewstock-512.webp'
+  './','./index.html','./contract-addon.js?v=5.2.6-beta.2','./styles.css?v=1.2.6','./maritime-theme.css?v=0.7.1','./impa-catalog.css?v=5.2.6-beta.2','./app.js?v=5.2.6-beta.2','./cost-core.js?v=5.2.6-beta.2','./offline-core.js?v=5.2.6-beta.2','./recovery-core.js?v=5.2.6-beta.2','./recovery-addon.js?v=5.2.6-beta.2','./reliability-core.js?v=5.2.6-beta.2','./navigation-core.js?v=5.2.6-beta.2','./navigation.css?v=5.2.6-beta.2','./assistant-core.js?v=5.2.6-beta.2','./assistant-addon.js?v=5.2.6-beta.2','./work-core.js?v=5.2.6-beta.2','./work-addon.js?v=5.2.6-beta.2','./assets-core.js?v=5.2.6-beta.2','./assets-addon.js?v=5.2.6-beta.2','./stores-core.js?v=5.2.6-beta.2','./stores-addon.js?v=5.2.6-beta.2','./supply-core.js?v=5.2.6-beta.2','./supply-addon.js?v=5.2.6-beta.2','./supply.css?v=5.2.6-beta.2','./crewstock-41-addon.js?v=5.2.6-beta.2','./crewstock-41.css?v=5.2.6-beta.2','./config.js?v=1.2.4',
+  './auth-addon.js?v=5.2.6-beta.2','./merge-tombstone-addon.js?v=5.2.6-beta.2','./local-ops-sanitizer.js?v=5.2.6-beta.2',
+  './classification-addon.js?v=5.2.6-beta.2','./sync-resilience-addon.js?v=5.2.6-beta.2','./impa-data.js?v=0.5.3','./impa-bulk-data.js?v=1.0.0','./impa-bulk-addon.js?v=0.6.3','./impa-audit-addon.js?v=5.2.6-beta.2','./impa-full-audit.js?v=5.2.6-beta.2','./impa-revision-addon.js?v=5.2.6-beta.2','./impa-quality-addon.js?v=5.2.6-beta.2','./impa-expansion-addon.js?v=5.2.6-beta.2','./impa-search-core.js?v=5.2.6-beta.2','./impa-catalog-addon.js?v=5.2.6-beta.2',
+  './offline-receipt-addon.js?v=5.2.6-beta.2','./inventory-addon.js?v=5.2.6-beta.2',
+  './duplicate-cleanup-addon.js?v=5.2.6-beta.2','./bulk-writeoff-addon.js?v=5.2.6-beta.2',
+  './imo-report-addon.js?v=5.2.6-beta.2','./item-card-addon.js?v=5.2.6-beta.2',
+  './food-cost-addon.js?v=5.2.6-beta.2','./sync-queue-ui-addon.js?v=5.2.6-beta.2',
+  './version-addon.js?v=5.2.6-beta.2','./manifest.webmanifest?v=5.2.6-beta.2','./icons/crewstock-192.png','./icons/crewstock-512.webp'
 ].map(url);
 
 const PDF_ASSETS = [
@@ -31,12 +31,25 @@ const PDF_ASSETS = [
   'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'
 ];
 
+async function oldShells(){return (await caches.keys()).filter(k=>k.startsWith('kambuz-shell-')&&k!==CACHE)}
+async function reuseOptional(cache){
+ for(const resource of PDF_ASSETS){
+  if(await cache.match(resource))continue;
+  for(const key of await oldShells()){
+   const saved=await (await caches.open(key)).match(resource);
+   if(saved?.ok){await cache.put(resource,saved);break}
+  }
+ }
+}
 async function fetchAndCache(cache, resource){
-  if(await getVoyage())throw Error("Обновление приостановлено: режим В рейсе");
-  const response = await fetch(new Request(resource,{cache:'reload'}));
-  if(!response || !response.ok) throw new Error(`Failed to cache ${resource}: ${response?.status || 'network'}`);
-  if(resource===url('./index.html')||resource===url('./')){const html=await response.clone().text();if(!html.includes('app.js?v='+VERSION)||!html.includes('reliability-core.js?v='+VERSION))throw Error('Release HTML mismatch')}
-  await cache.put(resource,response.clone());
+ if(await getVoyage())throw Error("Обновление приостановлено: режим В рейсе");
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),25000);
+ try{
+  const response=await fetch(new Request(resource,{cache:'reload',signal:controller.signal}));
+  if(!response||!response.ok)throw Error(`Failed to cache ${resource}: ${response?.status||'network'}`);
+  if(resource===url('./index.html')||resource===url('./')){const html=await response.clone().text();if(!html.includes('app.js?v='+VERSION)||!html.includes('impa-search-core.js?v='+VERSION))throw Error('Release HTML mismatch')}
+  await cache.put(resource,response);
+ }finally{clearTimeout(timer)}
 }
 
 self.addEventListener('install', event => {
@@ -46,10 +59,15 @@ self.addEventListener('install', event => {
 
     // Core shell is atomic: a new worker does not activate unless every
     // local app asset for this release is available.
-    await Promise.all(CORE.map(resource=>fetchAndCache(cache,resource)));
-
-    // Optional CDN assets are cached on demand. They never delay installation.
-
+    // Bound concurrency for slow satellite/mobile links. Failed batches settle
+    // before leaving the incomplete release cache; the old worker remains active.
+    for(let i=0;i<CORE.length;i+=6){
+      const results=await Promise.allSettled(CORE.slice(i,i+6).map(resource=>fetchAndCache(cache,resource)));
+      const failed=results.find(r=>r.status==='rejected');if(failed)throw failed.reason;
+    }
+    // Preserve already downloaded, version-pinned export libraries without network traffic.
+    await reuseOptional(cache).catch(()=>{});
+    if(await getVoyage())throw Error("Обновление приостановлено: режим В рейсе");
     await self.skipWaiting();
   })());
 });
@@ -64,7 +82,7 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('message', event => {
   if(event.data?.type === 'SKIP_WAITING') self.skipWaiting();
-  if(!['CHECK_OFFLINE','PREPARE_OFFLINE','SET_VOYAGE'].includes(event.data?.type)||!event.ports?.[0])return;
+  if(!['CHECK_OFFLINE','PREPARE_OFFLINE','SET_VOYAGE','CLEAN_OLD_CACHES'].includes(event.data?.type)||!event.ports?.[0])return;
   const port=event.ports[0];
   event.waitUntil((async()=>{
     try{
@@ -78,8 +96,17 @@ self.addEventListener('message', event => {
         }
         await putVoyage(event.data.enabled);
       }
+      if(event.data.type==='CLEAN_OLD_CACHES'){
+        if(event.data.version!==VERSION)throw Error('Обнови приложение и повтори');
+        const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+        if(windows.some(c=>c.id!==event.source?.id&&c.url.startsWith(SCOPE)))throw Error('Закрой другие окна CrewStock и повтори');
+        for(const resource of CORE)if(!await cache.match(resource))throw Error('Не все файлы текущей версии сохранены');
+        await reuseOptional(cache);
+        for(const key of await oldShells())await caches.delete(key);
+      }
       if(event.data.type==='PREPARE_OFFLINE'){
         if(await getVoyage())throw Error('Выключи режим «В рейсе», чтобы загрузить библиотеки');
+        await reuseOptional(cache);
         await Promise.allSettled(PDF_ASSETS.map(async resource=>{
           if(await cache.match(resource))return;
           const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),25000);
@@ -87,7 +114,7 @@ self.addEventListener('message', event => {
         }));
       }
       async function status(resources){const missing=[];for(const resource of resources)if(!await cache.match(resource))missing.push(resource);return {total:resources.length,ready:resources.length-missing.length,missing}}
-      port.postMessage({version:VERSION,voyage:await getVoyage(),shell:await status(CORE),optional:await status(PDF_ASSETS)});
+      port.postMessage({version:VERSION,voyage:await getVoyage(),shell:await status(CORE),optional:await status(PDF_ASSETS),oldCaches:(await oldShells()).length});
     }catch(e){port.postMessage({error:e.message||'Ошибка проверки кэша'})}
   })());
 });

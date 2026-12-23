@@ -26,8 +26,8 @@ function scheduler(run,ready,delay=600){
  return {schedule,cancel(){if(timer!==null)clearTimeout(timer);timer=null;again=false}};
 }
 const api={deadlineFetch,scheduler};if(typeof module!=="undefined"&&module.exports)module.exports=api;if(!root)return;
-const VOYAGE_KEY="crewstock_voyage_mode_v1", VERSION="5.2.6-beta.1";
-function voyageEnabled(){try{return root.localStorage.getItem(VOYAGE_KEY)==="1"}catch{return false}}
+const VOYAGE_KEY="crewstock_voyage_mode_v1", VERSION="5.2.6-beta.2";
+function voyageEnabled(){try{return root.localStorage.getItem(VOYAGE_KEY)==="1"}catch{return true}}
 let switching=false;
 function isOnline(){return !switching&&!voyageEnabled()&&root.navigator.onLine}
 let pending=null;
@@ -50,7 +50,7 @@ async function workerRequest(type,extra={}){
  return new Promise((resolve,reject)=>{
   const channel=new MessageChannel(),timer=setTimeout(()=>{channel.port1.close();reject(Error("Нет ответа от офлайн-модуля. Проверь связь и повтори."))},type==="PREPARE_OFFLINE"?60000:15000);
   channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();if(e.data?.error)reject(Error(e.data.error));else resolve(e.data)};
-  worker.postMessage({type,...extra},[channel.port2]);
+  try{worker.postMessage({type,...extra},[channel.port2])}catch(e){clearTimeout(timer);channel.port1.close();reject(e)}
  });
 }
 async function setVoyage(enabled){
@@ -73,10 +73,25 @@ async function setVoyage(enabled){
 }
 function openPreparation(){
  const d=root.document,el=d.createElement("div");el.className="modal-backdrop";el.style.zIndex="210000";
- el.innerHTML='<div class="modal wide"><div class="modal-head"><h3>Режим «В рейсе»</h3><button class="close" type="button">✕</button></div><div class="modal-scroll"><p id="cs52-mode"></p><button class="primary full" id="cs52-voyage" disabled></button><p>В рейсе приложение сохраняет локальные операции и не отправляет их автоматически, даже при подключении к судовому Wi-Fi. Выключай режим только при разрешённой связи.</p><div id="cs52-status" role="status"></div><button class="secondary full" id="cs52-check">Проверить файлы</button><button class="secondary full" id="cs52-prepare">Загрузить библиотеки PDF и Excel</button><p>Вход в аккаунт и синхронизацию склада выполни на берегу. Паспорта, партии, возвратное имущество и проведение накладной пока требуют интернета. Кэш iOS может быть очищен системой; сохрани резервную копию.</p></div></div>';
+ el.innerHTML='<div class="modal wide"><div class="modal-head"><h3>Режим «В рейсе»</h3><button class="close" type="button">✕</button></div><div class="modal-scroll"><p id="cs52-mode"></p><button class="primary full" id="cs52-voyage" disabled></button><p>В рейсе приложение сохраняет локальные операции и не отправляет их автоматически, даже при подключении к судовому Wi-Fi. Выключай режим только при разрешённой связи.</p><div id="cs52-status" role="status"></div><button class="secondary full" id="cs52-check">Проверить файлы</button><button class="secondary full" id="cs52-prepare">Загрузить библиотеки PDF и Excel</button><div id="cs52-storage" role="status"></div><button class="secondary full" id="cs52-persist">Закрепить офлайн-файлы (если поддерживается)</button><button class="secondary full" id="cs52-clean" disabled>Удалить кэш старых версий</button><button class="secondary full" id="cs52-backup" hidden>Создать резервную копию склада</button><p>Вход в аккаунт и синхронизацию склада выполни на берегу. Паспорта, партии, возвратное имущество и проведение накладной пока требуют интернета. Кэш iOS может быть очищен системой; сохрани резервную копию.</p></div></div>';
  d.body.append(el);el.querySelector(".close").onclick=()=>el.remove();
  const status=el.querySelector("#cs52-status"),prepare=el.querySelector("#cs52-prepare"),check=el.querySelector("#cs52-check"),toggle=el.querySelector("#cs52-voyage"),label=el.querySelector("#cs52-mode");
+ const clean=el.querySelector("#cs52-clean"),persist=el.querySelector("#cs52-persist"),storage=el.querySelector("#cs52-storage");
  let checked=null;
+ async function showStorage(){
+  try{
+   const manager=root.navigator.storage;
+   if(!manager?.estimate){storage.textContent="Браузер не показывает объём хранилища.";persist.disabled=true;return}
+   const e=await manager.estimate(),fixed=await manager.persisted?.();
+   const mb=n=>Number.isFinite(n)?(n/1048576).toFixed(1)+" МБ":"неизвестно";
+   storage.textContent="Хранилище сайта: "+mb(e.usage)+" / "+mb(e.quota)+(fixed?" · защищённое хранение":" · обычное хранение")+". Оценка всего сайта, не только склада.";
+   persist.disabled=!!fixed||!manager.persist;
+  }catch{storage.textContent="Не удалось проверить хранилище.";persist.disabled=!root.navigator.storage?.persist}
+ }
+ persist.onclick=async()=>{persist.disabled=true;try{const ok=await root.navigator.storage.persist();await showStorage();if(!ok)storage.textContent+=" · Браузер не предоставил защищённое хранение."}catch{storage.textContent="Закрепление не поддерживается браузером.";persist.disabled=true}};
+ clean.onclick=async()=>{if(!root.confirm("Удалить только кэш старых версий CrewStock? Текущая версия, документы, склад, история и очередь не будут удалены."))return;await run("CLEAN_OLD_CACHES")};
+ const backup=el.querySelector("#cs52-backup");if(root.CREWSTOCK_41?.openBackup&&!root.CREWSTOCK_RECOVERY?.blocked){backup.hidden=false;backup.onclick=()=>{el.remove();root.CREWSTOCK_41.openBackup()}}
+ void showStorage();
  function paint(){
   const local=voyageEnabled(),active=checked?.voyage===true||local;
   label.textContent=active?"⚓ В рейсе — локальная работа":"☁ Береговой режим — автоматическая синхронизация";
@@ -84,14 +99,15 @@ function openPreparation(){
   toggle.textContent=active?"Выключить режим «В рейсе»":"Включить режим «В рейсе»";
   toggle.disabled=!checked||checked.version!==VERSION||typeof checked.voyage!=="boolean"||(!active&&!!checked.shell.missing.length);
   prepare.disabled=!isOnline()||checked?.voyage===true;
+  clean.disabled=!checked||checked.version!==VERSION||!!checked.shell.missing.length||!checked.oldCaches;
  }
  async function run(type){
-  prepare.disabled=check.disabled=toggle.disabled=true;
-  status.textContent=type==="PREPARE_OFFLINE"?"Загружаю библиотеки…":"Проверяю…";
+  prepare.disabled=check.disabled=toggle.disabled=clean.disabled=true;
+  status.textContent=type==="PREPARE_OFFLINE"?"Загружаю библиотеки…":type==="CLEAN_OLD_CACHES"?"Освобождаю кэш…":"Проверяю…";
   try{
-   checked=await workerRequest(type);
+   checked=await workerRequest(type,{version:VERSION});
    const r=checked;
-   status.textContent="Версия кэша: "+r.version+" · файлы приложения: "+r.shell.ready+"/"+r.shell.total+" · PDF/Excel: "+r.optional.ready+"/"+r.optional.total+(r.shell.missing.length?" · отсутствуют файлы приложения":"")+(r.optional.missing.length?" · не все библиотеки доступны офлайн":" · библиотеки сохранены");
+   status.textContent="Версия кэша: "+r.version+" · файлы приложения: "+r.shell.ready+"/"+r.shell.total+" · PDF/Excel: "+r.optional.ready+"/"+r.optional.total+(r.shell.missing.length?" · отсутствуют файлы приложения":"")+(r.optional.missing.length?" · не все библиотеки доступны офлайн":" · библиотеки сохранены")+" · старые кэши: "+(r.oldCaches??"—");void showStorage();
   }catch(e){checked=null;status.textContent=e.message}
   finally{check.disabled=false;paint()}
  }
@@ -99,7 +115,7 @@ function openPreparation(){
   const enabled=!(voyageEnabled()||checked?.voyage===true);
   const optional=checked?.optional?.missing?.length?" Не все библиотеки PDF/Excel сохранены.":"";
   if(!root.confirm(enabled?"Включить режим? Приложение перезапустится. Сохрани незавершённые формы."+optional:"Выключить режим? После перезапуска при наличии Wi-Fi синхронизация возобновится."))return;
-  toggle.disabled=check.disabled=prepare.disabled=true;
+  toggle.disabled=check.disabled=prepare.disabled=clean.disabled=true;
   status.textContent="Переключаю режим…";
   try{await setVoyage(enabled)}catch(e){status.textContent=e.message;check.disabled=false;paint()}
  };

@@ -1,0 +1,23 @@
+const assert=require("node:assert/strict"),vm=require("node:vm"),fs=require("node:fs");
+const ctx=vm.createContext({window:{}});
+const run=f=>vm.runInContext(fs.readFileSync(f,"utf8"),ctx);
+for(const f of ["impa-data.js","impa-bulk-data.js","impa-bulk-addon.js","impa-audit-addon.js","impa-full-audit.js","impa-revision-addon.js","impa-quality-addon.js"])run(f);
+const d=ctx.window.KAMBUZ_IMPA_DATA,before=new Map(d.items.map(x=>[x.code,JSON.stringify(x)]));
+assert.equal(before.size,2558);
+run("impa-expansion-addon.js");assert.equal(d.items.length,2619);assert.equal(new Set(d.items.map(i=>i.code)).size,2619);
+const fresh=d.items.filter(i=>!before.has(i.code));assert.equal(fresh.length,61);
+for(const i of d.items){if(before.has(i.code))assert.equal(JSON.stringify(i),before.get(i.code),i.code);else {assert.match(i.code,/^\d{6}$/);assert.ok(i.audit_modern.url.startsWith("https://impa-catalogue.shipserv.com/"));assert.ok(i.ru&&i.name);assert.ok(["PCS","SET"].includes(i.uom));assert.equal(i.audit_photo_verified,false);assert.equal(i.image,undefined)}}
+assert.equal(d.audit.modernChecked,826);
+const {create,page,norm}=require("./impa-search-core.js"),idx=create(d.items);
+assert.equal(idx.get("174607").audit_voltage,"110 В");assert.equal(idx.get("174617").audit_voltage,"220 В");
+assert.equal(idx.get("174567").uom,"PCS");assert.equal(idx.get("172727").uom,"SET");
+assert.equal(idx.get("172695").audit_order_review,true);
+assert.equal(idx.get("530225").audit_order_review,true);
+assert.equal(idx.search("174607","Бельё").length,1);assert.equal(idx.search("174607")[0].code,"174607");
+assert.ok(idx.search("доска 450х300х12 красная").some(i=>i.code==="172441"));
+assert.ok(idx.search("рисоварка 3,6 220").some(i=>i.code==="174617"));
+assert.ok(idx.search("", "Нужна сверка").some(i=>i.code==="172441"));
+const p=page(d.items,0);assert.equal(p.items.length,80);assert.equal(p.count,33);
+assert.equal(page(d.items,32).items.length,59);assert.equal(page(d.items,99).index,32);
+assert.equal(page([],5).items.length,0);run("impa-expansion-addon.js");assert.equal(d.items.length,2619);
+console.log("IMPA: all 2558 previous cards unchanged, 61 verified additions, indexed search, dimensions, voltages, exact code, paging and deduplication pass.");

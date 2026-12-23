@@ -58,3 +58,7 @@
 
 /* v0.5 — large catalogue paging */
 .impa-load-more{margin:16px 0 28px;width:100%;min-height:54px;font-weight:800}
+.impa-page-nav{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;margin:16px 0 24px;text-align:center}
+.impa-page-nav button{min-width:0;padding:10px 6px}
+.impa-page-nav button:disabled{opacity:.42}
+.impa-page-nav span{font-size:12px;color:var(--muted,#617787);white-space:nowrap}

@@ -9,14 +9,16 @@
   const esc=s=>String(s??"").replace(/[&<>'"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","'":"&#39;",'"':"&quot;"}[c]));
   const read=(k,f)=>{try{return JSON.parse(window.KAMBUZ_CONTRACTS.storage.getItem(k)||"null")??f}catch{return f}};
   const write=(k,v)=>window.KAMBUZ_CONTRACTS.storage.setItem(k,JSON.stringify(v));
-  const norm=s=>String(s||"").toLowerCase().replace(/ё/g,"е").replace(/×/g,"x").replace(/[^a-zа-я0-9]+/gi," ").trim();
   const today=()=>new Date().toISOString().slice(0,10);
   const fileDate=()=>today();
   const iconOf=i=>({"Кухня":"🍳","Посуда":"🍽","Оборудование":"⚙","Уборка":"🧽","Химия":"🧴","Бельё":"🛏","Санузлы":"🚿","Расходники":"▦"})[i.category]||"⚓";
   const labelSection=s=>DATA.sections?.[s]||("Section "+s);
   let root=null;
-  const PAGE_SIZE=120;
-  const state={view:"catalog",query:"",category:"Все",selected:null,catalogScroll:0,limit:PAGE_SIZE};
+  const PAGE_SIZE=80;
+  const searchApi=window.CREWSTOCK_IMPA_SEARCH,index=searchApi.create(DATA.items);
+  let searchTimer=null;
+  function cancelSearch(){clearTimeout(searchTimer);searchTimer=null}
+  const state={view:"catalog",query:"",category:"Все",selected:null,catalogScroll:0,page:0};
 
   function draft(){return read(KEY_DRAFT,[])}
   function favs(){return new Set(read(KEY_FAV,[]))}
@@ -24,30 +26,8 @@
   function saveFavs(set){write(KEY_FAV,[...set]);render()}
   function lineCount(){return draft().length}
   function totalQty(){return draft().reduce((s,x)=>s+Number(x.qty||0),0)}
-  const SEARCH_CACHE=new WeakMap();
-  function itemSearchBlob(i){
-    let v=SEARCH_CACHE.get(i);
-    if(v!==undefined)return v;
-    v=norm([i.code,i.name,i.ru,i.audit_display_ru,...(i.audit_params_525||[]),i.category,i.section,...(i.aliases||[])].join(" "));
-    SEARCH_CACHE.set(i,v);
-    return v;
-  }
   function filteredItems(){
-    const q=norm(state.query);
-    const f=favs();
-    return DATA.items.filter(i=>{
-      // Search is always global. Category chips are for browsing, not a hidden restriction.
-      if(q){
-        const words=q.split(/\s+/).filter(Boolean);
-        const blob=itemSearchBlob(i);
-        return words.every(w=>blob.includes(w));
-      }
-      if(state.category==="Избранное")return f.has(i.code);
-      if(state.category==="Нужна сверка")return !!i.audit_order_review;
-      if(state.category==="Без полного перевода")return i.audit_ru_kind!=="descriptive";
-      if(state.category!=="Все"&&i.category!==state.category)return false;
-      return true;
-    });
+    return index.search(state.query,state.category,state.category==="Избранное"?favs():new Set());
   }
   function schematic(i){
     const paths={
@@ -101,6 +81,7 @@
   function imageLabel(i){
     if(i.audit_critical)return '<div class="impa-image-source">Изображение скрыто: модель не подтверждена</div>';
     if(!window.CREWSTOCK_OFFLINE.isOnline())return '<div class="impa-image-source">Офлайн: схема типа или значок, не фото конкретной модели</div>';
+    if(!i.image)return '<div class="impa-image-source">Фото не подтверждено · схематичный значок</div>';
     if(!i.image_label)return '<div class="impa-image-source">Внешняя иллюстрация · соответствие не проверено</div>';
     const isPhoto=i.image_kind==="supplier-photo"||i.image_kind==="representative-photo";
     const kind=i.image_kind==="representative-photo"?"Пример":isPhoto?"Фото":"Иллюстрация";
@@ -111,7 +92,7 @@
     $$("[data-impa-img]",scope).forEach(img=>{
       const paintPlaceholder=()=>{
         const wrap=img.parentElement;
-        if(wrap){const item=DATA.items.find(i=>i.code===img.dataset.impaCode);wrap.innerHTML=(item&&schematic(item))||'<span class="impa-local-placeholder">'+esc(img.dataset.impaIcon||"⚓")+'</span>';if(wrap.parentElement?.classList.contains("impa-product-media")){const note=root?.querySelector(".impa-image-source");if(note)note.textContent="Схема типа или значок; фотография недоступна";}}
+        if(wrap){const item=index.get(img.dataset.impaCode);wrap.innerHTML=(item&&schematic(item))||'<span class="impa-local-placeholder">'+esc(img.dataset.impaIcon||"⚓")+'</span>';if(wrap.parentElement?.classList.contains("impa-product-media")){const note=root?.querySelector(".impa-image-source");if(note)note.textContent="Схема типа или значок; фотография недоступна";}}
       };
       const fail=()=>{
         const fallback=img.dataset.impaFallback;
@@ -158,11 +139,11 @@
   }
   function catalogHtml(){
     const all=filteredItems();
-    const items=all.slice(0,state.limit);
-    const left=Math.max(0,all.length-items.length);
+    const paged=searchApi.page(all,state.page,PAGE_SIZE),items=paged.items;
+    state.page=paged.index;
     return `
       <div class="impa-intro"><small>Судовой справочник</small><b>Только камбуз и быт</b><p>Продукты, одежда, малярка и техническая химия убраны. Поиск по всему каталогу. ${DATA.audit?("Автопроверка: "+(DATA.audit.allReviewed||DATA.items.length)+" · вручную по изданию 1998: "+DATA.audit.checked+" · онлайн: "+(DATA.audit.modernChecked||0)+" · требуют сверки: "+(DATA.audit.reviewRequired||0)):""}. Совпадение с прежним списком не подтверждает актуальность. Русские параметры извлечены из английских строк; полный ручной перевод не заявлен.</p></div>
-      <div class="impa-section-head"><div><b>${state.query?"Поиск":state.category==="Все"?"Каталог":esc(state.category)}</b><small>${all.length} найдено · показано ${items.length}</small></div><small>IMPA</small></div>
+      <div class="impa-section-head"><div><b>${state.query?"Поиск":state.category==="Все"?"Каталог":esc(state.category)}</b><small>${all.length} найдено${items.length?" · "+(paged.start+1)+"–"+paged.end:""}</small></div><small>IMPA</small></div>
       <div class="impa-grid">
       ${items.length?items.map(i=>`<article class="impa-item" data-impa-item="${esc(i.code)}">
         ${thumb(i)}
@@ -175,13 +156,13 @@
         <button class="impa-add" type="button" data-impa-add="${esc(i.code)}" aria-label="Добавить">＋</button>
       </article>`).join(""):'<div class="impa-empty"><b>Ничего не нашёл</b>Попробуй другой код или русское название.</div>'}
       </div>
-      ${left?'<button class="impa-secondary impa-load-more" type="button" data-impa-more>Показать ещё · осталось '+left+'</button>':""}`;
+      ${paged.count>1?`<div class="impa-page-nav"><button class="impa-secondary" type="button" data-impa-page="-1" ${paged.index===0?"disabled":""}>‹ Назад</button><span>${paged.index+1} / ${paged.count}</span><button class="impa-secondary" type="button" data-impa-page="1" ${paged.index===paged.count-1?"disabled":""}>Далее ›</button></div>`:""}`;
   }
   function productHtml(i){
     const f=favs(),inFav=f.has(i.code);
     return `
       <button class="impa-secondary" style="width:auto;padding:0 14px;margin-bottom:10px" type="button" data-impa-back>← Каталог</button>
-      <div class="impa-product-media">${i.image?imageHtml(i,"impa-product-image"):'<span>'+esc(iconOf(i))+'</span>'}</div>
+      <div class="impa-product-media">${imageHtml(i,"impa-product-image")}</div>
       ${imageLabel(i)}
       ${i.audit_photo_verified?'':'<div class="impa-visual-note">Изображение справочное. Модель и размер сверяй по коду и описанию.</div>'}
       <div class="impa-product-code">IMPA ${esc(i.code)}</div>
@@ -237,36 +218,47 @@
   }
   function render(){
     if(!root)return;
-    root.innerHTML=shell();
+    cancelSearch();root.innerHTML=shell();
     const body=$("#impa-body",root);
     body.innerHTML=state.view==="draft"?draftHtml():state.view==="product"&&state.selected?productHtml(state.selected):catalogHtml();
     bind();
   }
   function bind(){
     const search=$("#impa-search",root);
-    if(search)search.oninput=e=>{state.query=e.target.value;state.catalogScroll=0;state.limit=PAGE_SIZE;const b=$("[data-impa-clear]",root);if(b)b.hidden=!state.query;state.view="catalog";$("#impa-body",root).innerHTML=catalogHtml();bindBody()};
+    if(search){
+      const onSearch=()=>{
+        cancelSearch();state.query=search.value;state.catalogScroll=0;state.page=0;
+        const b=$("[data-impa-clear]",root);if(b)b.hidden=!state.query;
+        state.view="catalog";state.selected=null;
+        const body=$("#impa-body",root);if(body){body.innerHTML='<div class="impa-empty" role="status">Поиск…</div>';body.scrollTop=0}
+        searchTimer=setTimeout(()=>{
+          if(!root)return;const body=$("#impa-body",root);if(!body)return;
+          body.innerHTML=catalogHtml();body.scrollTop=0;bindBody();
+          const back=$("[data-impa-navback]",root);if(back)back.setAttribute("aria-label","Закрыть каталог");
+        },100);
+      };
+      search.oninput=e=>{if(!e.isComposing)onSearch()};search.oncompositionend=onSearch;
+    }
     $$("[data-impa-navback]",root).forEach(b=>b.onclick=headerBack);
     $$("[data-impa-draft]",root).forEach(b=>b.onclick=()=>{rememberCatalogScroll();state.view="draft";state.selected=null;render()});
-    $$("[data-impa-cat]",root).forEach(b=>b.onclick=()=>{state.category=b.dataset.impaCat;state.catalogScroll=0;state.limit=PAGE_SIZE;state.view="catalog";state.selected=null;render()});
-    const clear=$("[data-impa-clear]",root);if(clear)clear.onclick=()=>{state.query="";state.catalogScroll=0;state.limit=PAGE_SIZE;state.view="catalog";render();setTimeout(()=>$("#impa-search",root)?.focus(),0)};
+    $$("[data-impa-cat]",root).forEach(b=>b.onclick=()=>{state.category=b.dataset.impaCat;state.catalogScroll=0;state.page=0;state.view="catalog";state.selected=null;render()});
+    const clear=$("[data-impa-clear]",root);if(clear)clear.onclick=()=>{state.query="";state.catalogScroll=0;state.page=0;state.view="catalog";render();setTimeout(()=>$("#impa-search",root)?.focus(),0)};
     bindBody();
   }
   function bindBody(){
-    $$("[data-impa-item]",root).forEach(el=>el.onclick=e=>{if(e.target.closest("[data-impa-add]"))return;const i=DATA.items.find(x=>x.code===el.dataset.impaItem);if(i){rememberCatalogScroll();state.selected=i;state.view="product";render()}});
-    $$("[data-impa-add]",root).forEach(b=>b.onclick=e=>{e.stopPropagation();const i=DATA.items.find(x=>x.code===b.dataset.impaAdd);if(i)editLine(i)});
+    $$("[data-impa-item]",root).forEach(el=>el.onclick=e=>{if(e.target.closest("[data-impa-add]"))return;const i=index.get(el.dataset.impaItem);if(i){rememberCatalogScroll();state.selected=i;state.view="product";render()}});
+    $$("[data-impa-add]",root).forEach(b=>b.onclick=e=>{e.stopPropagation();const i=index.get(b.dataset.impaAdd);if(i)editLine(i)});
     $$("[data-impa-link]",root).forEach(b=>b.onclick=()=>{const code=b.dataset.impaLink;close();window.CREWSTOCK_STORES?.openLink("",code)});
     $$("[data-impa-back]",root).forEach(b=>b.onclick=()=>goCatalog());
     $$("[data-impa-fav]",root).forEach(b=>b.onclick=()=>{const f=favs(),code=b.dataset.impaFav;f.has(code)?f.delete(code):f.add(code);saveFavs(f)});
-    $$("[data-impa-edit]",root).forEach(b=>b.onclick=()=>{const line=draft().find(x=>x.code===b.dataset.impaEdit),i=DATA.items.find(x=>x.code===b.dataset.impaEdit)||line;if(i)editLine(i,line)});
+    $$("[data-impa-edit]",root).forEach(b=>b.onclick=()=>{const line=draft().find(x=>x.code===b.dataset.impaEdit),i=index.get(b.dataset.impaEdit)||line;if(i)editLine(i,line)});
     $$("[data-impa-remove]",root).forEach(b=>b.onclick=()=>saveDraft(draft().filter(x=>x.code!==b.dataset.impaRemove)));
     $$("[data-impa-clear-draft]",root).forEach(b=>b.onclick=()=>{if(confirm("Очистить весь черновик заявки?"))saveDraft([])});
     $$("[data-impa-export]",root).forEach(b=>b.onclick=exportSheet);
-    const more=$("[data-impa-more]",root);
-    if(more)more.onclick=()=>{
-      const body=$("#impa-body",root),y=body?.scrollTop||0;
-      state.limit+=PAGE_SIZE;
-      if(body){body.innerHTML=catalogHtml();bindBody();requestAnimationFrame(()=>{body.scrollTop=y})}
-    };
+    $$("[data-impa-page]",root).forEach(b=>b.onclick=()=>{
+      cancelSearch();state.page+=Number(b.dataset.impaPage);state.catalogScroll=0;
+      const body=$("#impa-body",root);if(body){body.innerHTML=catalogHtml();body.scrollTop=0;bindBody()}
+    });
     bindImages(root);
   }
   function editLine(i,existing=null){
@@ -314,7 +306,7 @@
   }
   function exportSheet(){
     const d=draft();if(!d.length)return;
-    const issues=d.filter(x=>{const i=DATA.items.find(i=>i.code===x.code);return !i||i.audit_order_review||x.uom!==i.uom||x.name!==i.name});
+    const issues=d.filter(x=>{const i=index.get(x.code);return !i||i.audit_order_review||x.uom!==i.uom||x.name!==i.name});
     if(issues.length&&!confirm("Проверь перед отправкой "+issues.length+" поз.: "+issues.slice(0,12).map(x=>x.code).join(", ")+(issues.length>12?"…":"")+". Есть расхождения или старые данные черновика. Экспортировать как есть?"))return;
     const back=document.createElement("div");back.className="impa-sheetback";
     const user=window.KAMBUZ_CONTRACTS.storage.getItem("kambuz_user")||"";
@@ -417,12 +409,12 @@
   function open(){
     if(root)return;
     root=document.createElement("div");root.className="impa-overlay";document.body.appendChild(root);
-    state.view="catalog";state.selected=null;state.catalogScroll=0;state.limit=PAGE_SIZE;render();
+    state.view="catalog";state.selected=null;state.catalogScroll=0;state.page=0;render();
   }
-  function close(){root?.remove();root=null}
+  function close(){cancelSearch();root?.remove();root=null}
   function appendSuggested(lines){
     const d=draft(),seen=new Set(d.map(x=>String(x.code)));let count=0;
-    for(const x of lines){const code=String(x.code),i=DATA.items.find(i=>String(i.code)===code),qty=Number(x.qty);if(!i||i.audit_order_review||seen.has(code)||!Number.isFinite(qty)||qty<=0||qty>100000000||i.uom!==x.uom)continue;d.push({...i,qty,comment:""});seen.add(code);count++}
+    for(const x of lines){const code=String(x.code),i=index.get(code),qty=Number(x.qty);if(!i||i.audit_order_review||seen.has(code)||!Number.isFinite(qty)||qty<=0||qty>100000000||i.uom!==x.uom)continue;d.push({...i,qty,comment:""});seen.add(code);count++}
     if(count)saveDraft(d);return count;
   }
   function openDraft(){open();state.view="draft";state.selected=null;render()}
