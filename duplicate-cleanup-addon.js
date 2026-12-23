@@ -362,7 +362,7 @@
     if (sb) return sb;
     const cfg = window.KAMBUZ_CONTRACTS.config || {};
     if (!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY) throw new Error('Облако не настроено');
-    if (!navigator.onLine) throw new Error('Для объединения дублей нужен интернет');
+    if (!window.CREWSTOCK_OFFLINE.isOnline()) throw new Error('Для объединения дублей нужен интернет');
     const lib = await loadSupabaseLibrary();
     sb = window.KAMBUZ_CONTRACTS.wrapClient(lib.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY));
     return sb;
@@ -409,7 +409,7 @@
     if (q.length) {
       return alert(`Сначала дождись синхронизации очереди (${q.length}). Объединение дублей выполняется только на полностью синхронизированной базе.`);
     }
-    if (!navigator.onLine) return alert('Для объединения дублей нужен интернет. Проверять пары можно офлайн, объединять — только онлайн.');
+    if (!window.CREWSTOCK_OFFLINE.isOnline()) return alert('Для объединения дублей нужен интернет. Проверять пары можно офлайн, объединять — только онлайн.');
 
     const total = Number(target.qty || 0) + Number(source.qty || 0);
     const ok = confirm(

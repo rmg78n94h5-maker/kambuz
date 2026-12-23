@@ -134,7 +134,7 @@
   root.KAMBUZ_CONTRACTS=api;
   let registry=null;
   async function registryClient(){
-    if(!root.navigator.onLine)throw Error("Нужен интернет и вход в аккаунт");
+    if(!root.CREWSTOCK_OFFLINE.isOnline())throw Error("Нужен интернет и вход в аккаунт");
     const lib=root.supabase||await root.CREWSTOCK_OFFLINE.library();
     registry=registry||lib.createClient(originalConfig.SUPABASE_URL,originalConfig.SUPABASE_ANON_KEY,root.CREWSTOCK_OFFLINE.options());
     const {data,error}=await registry.auth.getSession();
@@ -284,7 +284,7 @@
         card.textContent=c.name+(c.start_date?" · "+c.start_date:"")+(c.status==="archived"?" · Архив":c.id===api.active.id?" · Текущий":"");
         card.disabled=c.id===api.active.id||c.status==="archived";
         card.onclick=()=>{
-          if(!root.navigator.onLine&&c.id!==LEGACY&&!raw.getItem(api.scopeKey("kambuz_items",c.id))){status.textContent="Первое открытие этого контракта требует интернета.";return}
+          if(!root.CREWSTOCK_OFFLINE.isOnline()&&c.id!==LEGACY&&!raw.getItem(api.scopeKey("kambuz_items",c.id))){status.textContent="Первое открытие этого контракта требует интернета.";return}
           if(root.confirm("Переключить контракт? Незавершённая корзина может быть потеряна.")){api.select(c.id);root.location.reload()}
         };
         list.appendChild(card);
@@ -311,7 +311,7 @@
     draw();drawBudget();status.textContent="Проверяю список контрактов…";
     refresh().then(()=>{draw();status.textContent="Список обновлён"}).catch(()=>{status.textContent="Показаны сохранённые на устройстве контракты."});
     form.elements.start.value=new Date().toISOString().slice(0,10);
-    button.disabled=!root.navigator.onLine||!api.owner;
+    button.disabled=!root.CREWSTOCK_OFFLINE.isOnline()||!api.owner;
     form.onsubmit=async e=>{
       e.preventDefault();button.disabled=true;const f=new FormData(form);
       try{const c=await create({name:f.get("name"),imo:f.get("imo"),start:f.get("start"),crew:f.get("crew"),budget:f.get("budget"),copy:f.has("copy"),source:f.get("source")});api.select(c.id);root.location.reload()}
@@ -319,6 +319,6 @@
     };
   }
   api.open=show;api.refresh=refresh;api.registryClient=registryClient;api.closeCurrent=()=>closeContract(api.active);
-  api.showIdle=()=>{const el=root.document.getElementById("app");el.innerHTML='<div style="padding:calc(env(safe-area-inset-top) + 32px) 20px 24px;max-width:560px;margin:auto"><img src="icons/crewstock-192.png" width="64" height="64" alt="" style="border-radius:16px"><h2>Нет активного контракта</h2><p>Прошлые контракты сохранены в архиве. Склад и автоматическая синхронизация не запускаются.</p><button class="primary full" data-contract-manager>Суда и контракты · новый контракт</button><button class="secondary full" id="idle-account" style="margin-top:10px">Аккаунт</button><p class="app-version"></p></div>';el.querySelector("#idle-account").onclick=()=>root.KAMBUZ_AUTH?.openAccount()};
+  api.showIdle=()=>{const el=root.document.getElementById("app");el.innerHTML='<div style="padding:calc(env(safe-area-inset-top) + 32px) 20px 24px;max-width:560px;margin:auto"><img src="icons/crewstock-192.png" width="64" height="64" alt="" style="border-radius:16px"><h2>Нет активного контракта</h2><p>Прошлые контракты сохранены в архиве. Склад и автоматическая синхронизация не запускаются.</p><button class="primary full" data-contract-manager>Суда и контракты · новый контракт</button><button class="secondary full" id="idle-account" style="margin-top:10px">Аккаунт</button><button class="secondary full" id="idle-voyage" style="margin-top:10px">Режим «В рейсе»</button><p class="app-version"></p></div>';el.querySelector("#idle-voyage").onclick=()=>root.CREWSTOCK_OFFLINE.openPreparation();el.querySelector("#idle-account").onclick=()=>root.KAMBUZ_AUTH?.openAccount()};
   root.document.addEventListener("click",e=>{if(e.target.closest?.("[data-contract-manager]"))show()});
 })(typeof window!=="undefined"?window:null);

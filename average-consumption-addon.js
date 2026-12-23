@@ -14,7 +14,7 @@
   async function client(){
     if(sb)return sb;
     const c=window.KAMBUZ_CONTRACTS.config||{};
-    if(!navigator.onLine||!window.supabase||!c.SUPABASE_URL||!c.SUPABASE_ANON_KEY)return null;
+    if(!window.CREWSTOCK_OFFLINE.isOnline()||!window.supabase||!c.SUPABASE_URL||!c.SUPABASE_ANON_KEY)return null;
     sb=window.supabase.createClient(c.SUPABASE_URL,c.SUPABASE_ANON_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
     return sb;
   }
@@ -40,7 +40,7 @@
     const local=localConsumptions(itemId);
     if(!local.length){
       if(strong)strong.textContent='…';
-      if(em)em.textContent=navigator.onLine?'загружаю расход…':'нет локальных данных';
+      if(em)em.textContent=window.CREWSTOCK_OFFLINE.isOnline()?'загружаю расход…':'нет локальных данных';
     }
   }
   function applyToCard(itemId,ops){

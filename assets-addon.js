@@ -23,7 +23,7 @@ function modal(title){
  return {el,body,close,info:(text,error=false)=>{status.textContent=text;status.classList.toggle("error",error)}};
 }
 function scoped(){return api.isContract&&!!api.owner}
-function allowed(){if(!scoped())throw Error("Этот модуль доступен в новом контракте");if(api.active.status==="archived")throw Error("Контракт закрыт");if(!root.navigator.onLine)throw Error("Для записи нужен интернет")}
+function allowed(){if(!scoped())throw Error("Этот модуль доступен в новом контракте");if(api.active.status==="archived")throw Error("Контракт закрыт");if(!root.CREWSTOCK_OFFLINE.isOnline())throw Error("Для записи нужен интернет")}
 function read(key){try{const x=JSON.parse(store.getItem(key)||"null");return x?.owner===api.owner&&x.contract===api.active.id?x:null}catch{return null}}
 function write(key,x){store.setItem(key,JSON.stringify({...x,owner:api.owner,contract:api.active.id}))}
 async function all(client,table,sort="id"){

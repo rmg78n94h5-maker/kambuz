@@ -73,7 +73,7 @@ function openImport(){
  function persist(){try{save(d);return true}catch(e){ui.info("Черновик не сохранён: "+e.message,true);return false}}
  async function post(p,btn){
   if(legacy){ui.info("Создай новый контракт для проведения накладных с ценами.",true);return}
-  if(!root.navigator.onLine){ui.info("Нет интернета. Черновик сохранён, проведение доступно онлайн.",true);return}
+  if(!root.CREWSTOCK_OFFLINE.isOnline()){ui.info("Нет интернета. Черновик сохранён, проведение доступно онлайн.",true);return}
   if(queue().length||root.CREWSTOCK_42_CAN_POST?.()===false){ui.info("Сначала дождись завершения синхронизации и отправь предыдущие операции.",true);return}
   if(!d.frozen){d.frozen=p;if(!persist()){delete d.frozen;return}}
   btn.disabled=true;ui.body.inert=true;ui.el.dataset.busy="1";ui.info("Отправка накладной…");

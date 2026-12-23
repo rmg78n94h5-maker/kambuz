@@ -34,7 +34,7 @@ async function fetchAll(c){
 }
 function sync(){
  if(syncing)return syncing;
- if(!api.owner||!api.isContract||!root.navigator.onLine)return Promise.resolve(false);
+ if(!api.owner||!api.isContract||!root.CREWSTOCK_OFFLINE.isOnline())return Promise.resolve(false);
  syncing=(async()=>{
   try{
    const c=await api.registryClient(),remote=await fetchAll(c);

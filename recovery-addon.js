@@ -28,7 +28,7 @@ function open(){
   if(busy)return;if(!exported||!root.confirm("Аварийный файл точно сохранён вне приложения? Склад будет заменён серверными данными. Локальная очередь останется только в аварийном файле для ручной сверки. Продолжить?"))return;
   busy=true;status.textContent="Читаю сервер…";
   try{
-   if(!api.owner||!root.navigator.onLine)throw Error("Нужен интернет и вход в тот же аккаунт");
+   if(!api.owner||!root.CREWSTOCK_OFFLINE.isOnline())throw Error("Нужен интернет и вход в тот же аккаунт");
    await lib();const client=api.wrapClient(await api.registryClient());
    if(api.isContract&&!(await api.refresh()).some(c=>c.id===api.active.id&&c.status==="active"))throw Error("Контракт закрыт или недоступен");
    if(!api.isContract){const {data,error}=await client.from("crew_members").select("role").eq("user_id",api.owner).single();if(error||data?.role!=="admin")throw Error("Нет доступа к старому складу")}
@@ -49,7 +49,8 @@ function open(){
    original.removeItem("kambuz_last_clean_sync");original.removeItem("kambuz_last_sync");root.location.reload();
   }catch(e){status.textContent=e.message||"Восстановление не выполнено"}finally{busy=false}
  });
- button("Проверить обновление приложения",async()=>{try{if(!root.navigator.onLine)throw Error("Для обновления нужен интернет");if(!root.navigator.serviceWorker)throw Error("Обновление недоступно в этом браузере");status.textContent="Проверяю обновление…";const reg=await root.navigator.serviceWorker.register("service-worker.js",{scope:"./",updateViaCache:"none"});await reg.update();status.textContent="Проверка завершена. Закрой и снова открой приложение."}catch(e){status.textContent=e.message}});
+ button("Режим «В рейсе» / подготовка к офлайн",()=>root.CREWSTOCK_OFFLINE.openPreparation());
+ button("Проверить обновление приложения",async()=>{try{if(!root.CREWSTOCK_OFFLINE.isOnline())throw Error("Для обновления нужен интернет");if(!root.navigator.serviceWorker)throw Error("Обновление недоступно в этом браузере");status.textContent="Проверяю обновление…";const reg=await root.navigator.serviceWorker.register("service-worker.js",{scope:"./",updateViaCache:"none"});await reg.update();status.textContent="Проверка завершена. Закрой и снова открой приложение."}catch(e){status.textContent=e.message}});
  if(api.active.id==="legacy")button("Закрыть предыдущий контракт без восстановления",async()=>{if(!exported){status.textContent="Сначала сохрани аварийный JSON";return}try{await api.closeCurrent()}catch(e){status.textContent=e.message}});
  el.append(status,node("p","Без интернета восстановление склада не выполняется. Можно сохранить аварийный файл и закрыть приложение."));
 }

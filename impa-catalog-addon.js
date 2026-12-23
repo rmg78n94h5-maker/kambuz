@@ -93,14 +93,14 @@
     return h+'</div>';
   }
   function imageHtml(i,cls="impa-thumb"){
-    if(i.audit_critical||!navigator.onLine||!i.image)return '<div class="'+cls+'">'+(schematic(i)||'<span>'+esc(iconOf(i))+'</span>')+'</div>';
+    if(i.audit_critical||!window.CREWSTOCK_OFFLINE.isOnline()||!i.image)return '<div class="'+cls+'">'+(schematic(i)||'<span>'+esc(iconOf(i))+'</span>')+'</div>';
     const fallback="";
     const priority=cls==="impa-product-image"?' loading="eager" fetchpriority="high"':' loading="lazy"';
     return '<div class="'+cls+'"><img data-impa-img data-impa-code="'+esc(i.code)+'" data-impa-icon="'+esc(iconOf(i))+'"'+priority+' decoding="async" src="'+esc(i.image)+'"'+fallback+' alt="'+esc(i.name||("IMPA "+i.code))+'"></div>';
   }
   function imageLabel(i){
     if(i.audit_critical)return '<div class="impa-image-source">Изображение скрыто: модель не подтверждена</div>';
-    if(!navigator.onLine)return '<div class="impa-image-source">Офлайн: схема типа или значок, не фото конкретной модели</div>';
+    if(!window.CREWSTOCK_OFFLINE.isOnline())return '<div class="impa-image-source">Офлайн: схема типа или значок, не фото конкретной модели</div>';
     if(!i.image_label)return '<div class="impa-image-source">Внешняя иллюстрация · соответствие не проверено</div>';
     const isPhoto=i.image_kind==="supplier-photo"||i.image_kind==="representative-photo";
     const kind=i.image_kind==="representative-photo"?"Пример":isPhoto?"Фото":"Иллюстрация";

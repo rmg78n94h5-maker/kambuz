@@ -1,6 +1,6 @@
 (() => {
   if(window.CREWSTOCK_RECOVERY?.blocked){window.CREWSTOCK_RECOVERY.open();return}
-  const APP_VERSION = "5.2.2-beta.1";
+  const APP_VERSION = "5.2.6-beta.1";
   const CATEGORIES = ["Химия","Хозтовары","Посуда","Инвентарь","Продукты"];
   const UNITS = ["шт.","бут.","упак.","рулон","пачка","кг","г","л","мл","компл."];
   const WRITE_OFF_REASONS = ["Брак","Повреждение","Протечка","Разбилось","Просрочено","Потеряно","Выброшено","Ошибка поставки","Другое"];
@@ -13,7 +13,7 @@
     tab:"home", items:[], ops:[], query:"", category:"Все",
     stockFilters:loadStockFilters(), stockSort:window.KAMBUZ_CONTRACTS.storage.getItem("kambuz_stock_sort")||"name-asc",
     user:window.KAMBUZ_CONTRACTS.storage.getItem("kambuz_user") || "Никита",
-    sync:hasCloudConfig?(navigator.onLine?"🟡 Подключение…":"🟠 Офлайн") : "Локальный режим",
+    sync:hasCloudConfig?(window.CREWSTOCK_OFFLINE.isOnline()?"🟡 Подключение…":"🟠 Офлайн") : "Локальный режим",
     basket:{type:"consumption",lines:[]}, syncing:false, subscribed:false, syncError:null, lastSync:window.KAMBUZ_CONTRACTS.storage.getItem("kambuz_last_sync")||null
   };
   const STORAGE = {items:"kambuz_items",ops:"kambuz_ops",queue:"kambuz_pending_ops"};
@@ -59,12 +59,12 @@
     loadLocal();
     render();
     if(!hasCloudConfig){updateSyncLabel();return}
-    if(!navigator.onLine){updateSyncLabel();return}
+    if(!window.CREWSTOCK_OFFLINE.isOnline()){updateSyncLabel();return}
     scheduleSync();
   }
   function loadSupabaseLibrary(){return window.CREWSTOCK_OFFLINE.library()}
   async function ensureCloud(){
-    if(!hasCloudConfig||!navigator.onLine)return false;
+    if(!hasCloudConfig||!window.CREWSTOCK_OFFLINE.isOnline())return false;
     if(!sb){
       const lib=await loadSupabaseLibrary();
       sb=window.KAMBUZ_CONTRACTS.wrapClient(lib.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY,window.CREWSTOCK_OFFLINE.options()));
@@ -80,8 +80,8 @@
     cloudEnabled=true;
     return true;
   }
-  const autoSync=window.CREWSTOCK_OFFLINE.scheduler(async()=>{if(state.connecting||state.syncing||state.issuing)return false;await connectCloudAndSync();return !state.syncError&&!getQueue().length},()=>hasCloudConfig&&navigator.onLine&&document.visibilityState!=="hidden");
-  function scheduleSync(){if(hasCloudConfig&&navigator.onLine)autoSync.schedule()}
+  const autoSync=window.CREWSTOCK_OFFLINE.scheduler(async()=>{if(state.connecting||state.syncing||state.issuing)return false;await connectCloudAndSync();return !state.syncError&&!getQueue().length},()=>hasCloudConfig&&window.CREWSTOCK_OFFLINE.isOnline()&&document.visibilityState!=="hidden");
+  function scheduleSync(){if(hasCloudConfig&&window.CREWSTOCK_OFFLINE.isOnline())autoSync.schedule()}
   async function connectCloudAndSync(){
     if(state.connecting||state.syncing||state.issuing)return;
     state.connecting=true;
@@ -149,9 +149,10 @@
   }
   function updateSyncLabel(){
     const n=getQueue().length;
-    if(!hasCloudConfig)state.sync="Локальный режим";
-    else if(state.syncError&&navigator.onLine)state.sync="🔴 Ошибка синхронизации";
-    else if(!navigator.onLine)state.sync=n?`🟡 Ожидает (${n})`:"🟠 Офлайн";
+    if(window.CREWSTOCK_OFFLINE.voyageEnabled())state.sync="⚓ В рейсе"+(n?` · в очереди ${n}`:"");
+    else if(!hasCloudConfig)state.sync="Локальный режим";
+    else if(state.syncError&&window.CREWSTOCK_OFFLINE.isOnline())state.sync="🔴 Ошибка синхронизации";
+    else if(!window.CREWSTOCK_OFFLINE.isOnline())state.sync=n?`🟡 Ожидает (${n})`:"🟠 Офлайн";
     else if(state.syncing||state.connecting)state.sync=n?`🟡 Ожидает (${n})`:"🟡 Синхронизация…";
     else if(n)state.sync=`🟡 Ожидает (${n})`;
     else if(cloudEnabled)state.sync="🟢 Синхронизировано";
@@ -159,6 +160,7 @@
     render();
   }
   function subscribe(){
+    if(!window.CREWSTOCK_OFFLINE.isOnline())return;
     if(window.KAMBUZ_CONTRACTS.isContract)return; // scoped refresh instead of legacy realtime
     if(state.subscribed)return;state.subscribed=true;
     sb.channel("kambuz-live-v060")
@@ -169,7 +171,7 @@
   async function fetchAll(table,sort,ascending){
     const rows=[];
     for(let offset=0;;offset+=500){
-      if(!navigator.onLine||document.visibilityState==="hidden")throw Error("Синхронизация приостановлена");
+      if(!window.CREWSTOCK_OFFLINE.isOnline()||document.visibilityState==="hidden")throw Error("Синхронизация приостановлена");
       const {data,error}=await sb.from(table).select("*").order(sort,{ascending}).order("id",{ascending:true}).range(offset,offset+499);
       if(error)throw error;
       if(!Array.isArray(data))throw Error("Нет полного ответа сервера");
@@ -178,7 +180,7 @@
     }
   }
   async function loadCloudSilent(){
-    if(!cloudEnabled||!navigator.onLine)return;
+    if(!cloudEnabled||!window.CREWSTOCK_OFFLINE.isOnline())return;
     const [items,ops,merges,prices]=await Promise.all([fetchAll("items","name",true),fetchAll("operations","created_at",false),fetchAll("item_merges","id",true),fetchAll("item_prices","effective_at",false).catch(e=>{console.warn("Price cache refresh failed",e);return null})]);
     const oldPrices=new Map(state.items.map(i=>[i.id,i]));
     const priceHistory=prices===null?null:window.CREWSTOCK_COST.history(prices);
@@ -202,7 +204,7 @@
     render();return true;
   }
   async function syncPending(refresh=true){
-    if(!cloudEnabled||!navigator.onLine||state.syncing)return;
+    if(!cloudEnabled||!window.CREWSTOCK_OFFLINE.isOnline()||state.syncing)return;
     const initial=getQueue();
     if(!initial.length){state.syncError=null;return}
     state.syncing=true;state.syncError=null;updateSyncLabel();
@@ -223,7 +225,7 @@
       // Read the current queue before AND after each awaited network call.
       // Do not overwrite tasks added or edited while a request is in flight.
       for(const task of initial){
-        if(!navigator.onLine||document.visibilityState==="hidden")break;
+        if(!window.CREWSTOCK_OFFLINE.isOnline()||document.visibilityState==="hidden")break;
         if(blocked.has(task.item_id))continue;
         if(!change(task,"sending",null))continue;
         try{
@@ -253,15 +255,15 @@
           if(/abort|timeout|load failed|failed to fetch|network|fetch failed/i.test(e?.message||""))break;
         }
       }
-      if(refresh&&navigator.onLine)await loadCloudSilent();
+      if(refresh&&window.CREWSTOCK_OFFLINE.isOnline())await loadCloudSilent();
       state.syncError=errors.length?errors.join("; "):null;
-      if(refresh&&!getQueue().length&&!state.syncError&&navigator.onLine){state.lastSync=now();window.KAMBUZ_CONTRACTS.storage.setItem("kambuz_last_sync",state.lastSync)}
+      if(refresh&&!getQueue().length&&!state.syncError&&window.CREWSTOCK_OFFLINE.isOnline()){state.lastSync=now();window.KAMBUZ_CONTRACTS.storage.setItem("kambuz_last_sync",state.lastSync)}
     }finally{state.syncing=false;updateSyncLabel()}
   }
   function toast(msg){const t=$("#toast");if(!t)return;t.textContent=msg;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2400)}
   function syncClass(){return state.sync.includes("Синхронизировано")?"ok":state.sync.includes("Ошибка")?"bad":state.sync.includes("Ожидает")?"wait":"offline"}
   function syncIcon(){const c=syncClass();return c==="ok"?"✓":c==="wait"?"◷":c==="bad"?"!":"↯"}
-  function syncShort(){const c=syncClass(),n=getQueue().length;return c!=="bad"&&(state.sync.includes("Подключение")||state.sync.includes("Синхронизация"))?"Связь…":c==="ok"?"Онлайн":c==="wait"?`Ожидает${n?` (${n})`:""}`:c==="bad"?"Ошибка":"Офлайн"}
+  function syncShort(){if(window.CREWSTOCK_OFFLINE.voyageEnabled())return "В рейсе";const c=syncClass(),n=getQueue().length;return c!=="bad"&&(state.sync.includes("Подключение")||state.sync.includes("Синхронизация"))?"Связь…":c==="ok"?"Онлайн":c==="wait"?`Ожидает${n?` (${n})`:""}`:c==="bad"?"Ошибка":"Офлайн"}
   function itemLabel(i){return [i.brand,i.name].filter(Boolean).join(" ").replace(/\s+/g," ").trim()||"Без названия"}
   function packLabel(i){const v=i.volume??i.weight;return v?`${fmt(v)} ${esc(i.package_unit||"")}`:""}
   function normalizedUnit(v){return String(v||"").toLowerCase().trim().replace(/\.$/,"")}
@@ -640,7 +642,7 @@
         el.remove();
         render();
         document.dispatchEvent(new CustomEvent("kambuz-operation-deleted",{detail:{operationId:o.id,itemId:o.item_id}}));
-        toast(navigator.onLine?`Удалено · возвращено ${fmt(delta)} ${unit}`:`Удалено офлайн · возвращено ${fmt(delta)} ${unit}`);
+        toast(window.CREWSTOCK_OFFLINE.isOnline()?`Удалено · возвращено ${fmt(delta)} ${unit}`:`Удалено офлайн · возвращено ${fmt(delta)} ${unit}`);
         scheduleSync();
       }catch(err){
         console.error(err);btn.disabled=false;toast("Не удалось удалить операцию");
@@ -649,7 +651,7 @@
   }
 
   async function forceUpdateApp(){
-    if(!navigator.onLine){toast("Для обновления нужен интернет");return}
+    if(!window.CREWSTOCK_OFFLINE.isOnline()){toast("Для обновления нужен интернет");return}
     toast("Загружаю новую версию…");
     try{
       if(!("serviceWorker" in navigator)){location.reload();return}
@@ -704,7 +706,8 @@
     const queue=getQueue();
     const clean=window.KAMBUZ_CONTRACTS.storage.getItem("kambuz_last_clean_sync");const last=clean?new Date(clean).toLocaleString("ru-RU"):"не подтверждена в версии 4.1";
     const rows=queue.map(o=>{const isItem=o.kind==="item_upsert",isDelete=o.kind==="operation_delete";const bad=o.status==="error";const descr=isItem?"Создание/обновление товара":isDelete?`Удаление расхода · возврат ${fmt(o.quantity)} ${esc(o.unit||"")}`:`${esc(labelType(o.type))} · ${fmt(o.quantity)} ${esc(o.unit||"")}`;return `<div class="sync-queue-row ${bad?"queue-error":""}"><div><b>${esc(o.item_name||"Товар")}</b><small>${descr}${bad?` · ${esc(o.error||"Ошибка")}`:""}</small></div><span>${bad?"!":"◷"}</span></div>`}).join("");
-    const el=modal("Синхронизация",`<div class="sync-panel-state ${syncClass()}"><b>${esc(state.sync)}</b><small>${state.syncError?esc(state.syncError):`Последняя полная синхронизация: ${esc(last)}`}</small></div><div class="compact-title"><b>В очереди: ${queue.length}</b></div><div class="sync-queue">${rows||'<div class="empty small">Очередь пуста</div>'}</div><button class="primary full" id="sync-now" ${!navigator.onLine?'disabled':''}>Синхронизировать сейчас</button>`);
+    const el=modal("Синхронизация",`<div class="sync-panel-state ${syncClass()}"><b>${esc(state.sync)}</b><small>${state.syncError?esc(state.syncError):`Последняя полная синхронизация: ${esc(last)}`}</small></div><div class="compact-title"><b>В очереди: ${queue.length}</b></div><div class="sync-queue">${rows||'<div class="empty small">Очередь пуста</div>'}</div><button class="secondary full" id="voyage-settings">Режим «В рейсе» / подготовка к офлайн</button><button class="primary full" id="sync-now" ${!window.CREWSTOCK_OFFLINE.isOnline()?'disabled':''}>Синхронизировать сейчас</button>`);
+    el.querySelector("#voyage-settings").onclick=()=>{el.remove();window.CREWSTOCK_OFFLINE.openPreparation()};
     el.querySelector("#sync-now").onclick=async()=>{if(state.connecting||state.syncing){toast("Синхронизация уже выполняется");return}autoSync.cancel();const b=el.querySelector("#sync-now");b.disabled=true;try{await connectCloudAndSync();el.remove();toast(state.syncError?"Данные сохранены локально. Проверь связь.":getQueue().length?"Есть неотправленные задачи — проверь очередь":"Синхронизация завершена")}finally{b.disabled=false}};
   }
 
@@ -1142,6 +1145,7 @@
     }finally{state.issuing=false}
   }
   window.CREWSTOCK_STORES_APP={snapshot:storesSnapshot,issue:issueStores};
+  window.CREWSTOCK_CAN_SWITCH_NETWORK=()=>!state.syncing&&!state.connecting&&!state.issuing;
   window.CREWSTOCK_42_CAN_POST=()=>!state.syncing&&!state.connecting&&!state.issuing&&!getQueue().length;
   async function datedFoodExpense(itemId,amount,stamp,comment){
     const api=window.KAMBUZ_CONTRACTS;
@@ -1157,18 +1161,18 @@
   window.KAMBUZ_OPERATIONS={deleteOperation,datedFoodExpense};
   window.addEventListener("online",()=>{state.syncError=null;updateSyncLabel();scheduleSync()});
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")scheduleSync();else autoSync.cancel()});
-  window.addEventListener("offline",()=>{autoSync.cancel();state.syncError=null;updateSyncLabel();toast("Нет интернета — работаем офлайн")});
+  window.addEventListener("offline",()=>{autoSync.cancel();state.syncError=null;updateSyncLabel();toast(window.CREWSTOCK_OFFLINE.voyageEnabled()?"Режим «В рейсе» активен":"Нет интернета — работаем офлайн")});
   if("serviceWorker" in navigator){
     let registration=null,checking=false,lastCheck=0;
     const updateNotice=()=>{
-      if(document.getElementById("cs-update-notice"))return;
+      if(window.CREWSTOCK_OFFLINE.voyageEnabled()||document.getElementById("cs-update-notice"))return;
       const b=document.createElement("button");b.id="cs-update-notice";b.type="button";b.textContent="Доступно обновление · открыть после сохранения";
       b.style.cssText="position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 4px);z-index:300000;padding:12px;border:1px solid #087e84;background:#e5f5f5;color:#12334a;border-radius:12px;font-weight:700;box-shadow:0 3px 12px #0002";
       b.onclick=()=>{if(confirm("Сохрани незавершённые формы перед перезапуском. Локальные данные и очередь не удаляются. Открыть новую версию?"))location.reload()};document.body.appendChild(b);
     };
     navigator.serviceWorker.addEventListener("controllerchange",updateNotice);
-    const check=async()=>{if(!registration||!navigator.onLine||checking||Date.now()-lastCheck<60000)return;checking=true;lastCheck=Date.now();try{await registration.update()}catch(e){console.warn("Update check",e)}finally{checking=false}};
-    navigator.serviceWorker.register("service-worker.js",{scope:"./",updateViaCache:"none"}).then(reg=>{registration=reg;void check()}).catch(console.error);
+    const check=async()=>{if(!registration||!window.CREWSTOCK_OFFLINE.isOnline()||checking||Date.now()-lastCheck<60000)return;checking=true;lastCheck=Date.now();try{await registration.update()}catch(e){console.warn("Update check",e)}finally{checking=false}};
+    if(!window.CREWSTOCK_OFFLINE.voyageEnabled()) navigator.serviceWorker.register("service-worker.js",{scope:"./",updateViaCache:"none"}).then(reg=>{registration=reg;void check()}).catch(console.error);
     window.addEventListener("online",check);document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")void check()});
   }
   window.CREWSTOCK_WORK_REFRESH=()=>{if(state.tab==="home"&&!state.syncing)render()};

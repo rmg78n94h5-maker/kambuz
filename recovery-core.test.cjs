@@ -9,7 +9,8 @@ fail=O;assert.throws(()=>c.replaceSnapshot(s,bad.raw,[{id:"a",qty:7}],[]));asser
 assert.equal(c.replaceSnapshot(s,bad.raw,[{id:"a",qty:7}],[]),true);assert.equal(c.inspect(s).blocked,false);assert.equal(s.getItem(Q),"[]");
 map.set(O,JSON.stringify([op]));map.delete(Q);assert.equal(c.inspect(s).blocked,true);
 map.set(Q,"[]");map.set(I,'{"id":"a"}');assert.equal(c.inspect(s).blocked,true);
-assert.throws(()=>c.parse(I,'[{"id":"a","qty":-1}]'));assert.throws(()=>c.parse(Q,'[{"id":"b","quantity":1}]'));
+// Historical signed balances must remain readable so the user can reconcile them.
+assert.equal(c.parse(I,'[{"id":"a","qty":-1}]')[0].qty,-1);assert.throws(()=>c.parse(I,'[{"id":"a","qty":"invalid"}]'));assert.throws(()=>c.parse(Q,'[{"id":"b","quantity":1}]'));
 const b={format:"crewstock-local-backup",owner:"test",workspaces:[{id:"a"}]};const signed={...b,checksum:c.checksum(b)};assert.equal(c.checksum(signed),signed.checksum);assert.notEqual(c.checksum({...signed,owner:"other"}),signed.checksum);
 assert.equal(c.review([op],[op])[0].status,"ID и основные поля совпадают");assert.equal(c.review([op],[{...op,quantity:2}])[0].status,"Конфликт данных по ID");assert.equal(c.review([op],[],[{operation_id:"b"}])[0].status,"Операция ранее удалена");assert.equal(c.review([op],[])[0].status,"Нет в доступном журнале");
 const large=Array.from({length:30000},(_,i)=>({...op,id:String(i)}));assert.equal(c.review(large.slice(0,3000),large).length,3000);

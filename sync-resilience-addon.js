@@ -83,7 +83,7 @@
     if (probing) return;
     const current = Date.now();
     if (!force && current - lastProbeAt < PROBE_INTERVAL) return;
-    if (!navigator.onLine) return;
+    if (!window.CREWSTOCK_OFFLINE.isOnline()) return;
     const cfg = window.KAMBUZ_CONTRACTS.config || {};
     if (!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY) return;
 
